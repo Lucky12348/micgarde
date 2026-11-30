@@ -63,10 +63,6 @@ cleaned-up voice, with nothing to set up on their side.
 - **Also**: beeps on every change, start with Windows, start muted, dark / light / system
   theme, English and French.
 
-<p align="center">
-  <img src="docs/assets/controls.png" alt="Three ways to mute: press F2, left-click the tray icon, or click the lamp. Hold F3 for push-to-talk." width="100%">
-</p>
-
 ## How it works
 
 <p align="center">
@@ -75,9 +71,6 @@ cleaned-up voice, with nothing to set up on their side.
 <p align="center">
   <img alt="Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white">
   <img alt="OBS Studio" src="https://img.shields.io/badge/OBS%20Studio-302E31?style=flat-square&logo=obsstudio&logoColor=white">
-  <img alt="Steam" src="https://img.shields.io/badge/Steam-171A21?style=flat-square&logo=steam&logoColor=white">
-  <img alt="Microsoft Teams" src="https://img.shields.io/badge/Teams-6264A7?style=flat-square&logo=microsoftteams&logoColor=white">
-  <img alt="Zoom" src="https://img.shields.io/badge/Zoom-0B5CFF?style=flat-square&logo=zoom&logoColor=white">
 </p>
 The noise reduction is an **APO** (Audio Processing Object), the official Windows mechanism
 for driver audio effects. `audiodg.exe` loads it on the chosen mic, where it processes 10 ms
