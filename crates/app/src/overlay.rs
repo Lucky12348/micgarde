@@ -2,7 +2,7 @@
 //! takes focus and does not appear in the taskbar.
 //!
 //! Per-pixel transparency (UpdateLayeredWindow): MicGarde draws the shape itself
-//! (antialiased signed distances), GDI draws the text with IBM Plex Sans Condensed Bold
+//! (antialiased signed distances), GDI draws the text with Archivo Condensed ExtraBold
 //! loaded in memory. Mockup styles: label, icon only, bar, frame; red
 //! "MUTED" or green "LIVE".
 //!
@@ -23,7 +23,9 @@ use crate::icon::{self, Rgb};
 use crate::settings::{BadgeStyle, Position};
 
 const CLASS: PCWSTR = w!("MicGardeBadge");
-const FONT: &[u8] = include_bytes!("../ui/fonts/IBMPlexSansCondensed-Bold.ttf");
+const FONT: &[u8] = include_bytes!("../ui/fonts/ArchivoCondensed-ExtraBold.ttf");
+/// GDI (legacy) family name of the embedded font.
+const FONT_FACE: PCWSTR = w!("Archivo Condensed ExtraBold");
 const BORDER: Rgb = [0, 0, 0];
 const OPACITY: u8 = 240; // 94 %
 
@@ -33,6 +35,8 @@ pub enum SystemEvent {
     Unlock,
     Resume,
     DisplayChanged,
+    /// Windows light / dark mode changed (app mode or taskbar).
+    ThemeChanged,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -56,6 +60,9 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_WTSSESSION_CHANGE if wparam.0 == 0x8 => emit(SystemEvent::Unlock), // WTS_SESSION_UNLOCK
         WM_POWERBROADCAST if wparam.0 == 0x12 => emit(SystemEvent::Resume),   // PBT_APMRESUMEAUTOMATIC
         WM_DISPLAYCHANGE => emit(SystemEvent::DisplayChanged),
+        WM_SETTINGCHANGE if lparam.0 != 0 && PCWSTR(lparam.0 as *const u16).to_string().is_ok_and(|s| s == "ImmersiveColorSet") => {
+            emit(SystemEvent::ThemeChanged)
+        }
         _ => {}
     }
     DefWindowProcW(hwnd, msg, wparam, lparam)
@@ -138,7 +145,7 @@ impl Canvas {
 unsafe fn text_coverage(text: &str, px_size: i32, spacing: i32) -> (Vec<f32>, i32, i32) {
     let screen = GetDC(None);
     let dc = CreateCompatibleDC(Some(screen));
-    let font = CreateFontW(-px_size, 0, 0, 0, 700, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, w!("IBM Plex Sans Condensed"));
+    let font = CreateFontW(-px_size, 0, 0, 0, 800, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, ANTIALIASED_QUALITY, 0, FONT_FACE);
     let old_font = SelectObject(dc, font.into());
     SetTextCharacterExtra(dc, spacing);
     let wide: Vec<u16> = text.encode_utf16().collect();

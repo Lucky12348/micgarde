@@ -1,0 +1,114 @@
+// MicGarde "Tally" v2 design tokens (micgarde-maquette-v2.html, Spec section).
+// Every color, font, size, spacing and radius used by the UI comes from here:
+// components never hardcode them. Colors are only for the mic state; controls are
+// monochrome. No shadows, no blur.
+
+import "fonts/AtkinsonHyperlegibleNext-Regular.ttf";
+import "fonts/AtkinsonHyperlegibleNext-Bold.ttf";
+import "fonts/AtkinsonHyperlegibleMono-Regular.ttf";
+import "fonts/AtkinsonHyperlegibleMono-Medium.ttf";
+import "fonts/ArchivoCondensed-ExtraBold.ttf";
+import "fonts/ArchivoSemiCondensed-Bold.ttf";
+
+export global Theme {
+    // Set from Rust: the user's choice (Dark / Light) or Windows' setting (System).
+    in-out property <bool> dark: true;
+
+    // ---------------------------------------------------------------- palette
+    out property <color> bg: dark ? #141516 : #F3F1EB;
+    out property <color> surface: dark ? #1C1D1F : #FFFFFF;
+    out property <color> surface-2: dark ? #25272A : #E9E6DF;
+    out property <color> surface-3: dark ? #303236 : #DAD7CE;
+    out property <color> line: dark ? #2E3034 : #DAD7CE;
+    out property <color> line-strong: dark ? #46494E : #ADAAA1;
+    out property <color> text: dark ? #EEECE6 : #18191B;
+    out property <color> text-2: dark ? #B9BBBE : #45484C;
+    out property <color> text-3: dark ? #9B9EA2 : #5E6166;
+    out property <color> text-dis: dark ? #62656A : #A3A5A8;
+    out property <color> ctl: dark ? #EEECE6 : #18191B;
+    out property <color> ctl-hover: dark ? #FFFFFF : #000000;
+    out property <color> ctl-press: dark ? #CFCCC4 : #3A3C3F;
+    out property <color> on-ctl: dark ? #141516 : #F3F1EB;
+    out property <color> live: #B5F23D;
+    out property <color> live-ink: dark ? #B5F23D : #3B6800;
+    out property <color> on-live: dark ? #141516 : #18191B;
+    out property <color> mute: dark ? #E5483F : #D93B33;
+    out property <color> mute-ink: dark ? #FF8178 : #B0241D;
+    out property <color> mute-press: dark ? #C93A32 : #BD2F28;
+    out property <color> on-mute: #FFFFFF;
+    out property <color> warn: dark ? #F0B44C : #C98A1C;
+    out property <color> warn-ink: dark ? #F0B44C : #875800;
+    out property <color> seg-off: dark ? #27292C : #DFDCD3;
+    out property <color> seg-raw: dark ? #B9BBBE : #5E6166;
+    out property <color> seg-clean: dark ? #B5F23D : #5A9408;
+    out property <color> seg-hot: dark ? #F0B44C : #C98A1C;
+    // On-screen badge colors are fixed whatever the theme (badge previews use them).
+    out property <color> badge-mute: #E5483F;
+    out property <color> badge-live: #B5F23D;
+
+    // ---------------------------------------------------------------- type
+    out property <string> font-ui: "Atkinson Hyperlegible Next";
+    out property <string> font-mono: "Atkinson Hyperlegible Mono";
+    out property <string> font-state: "Archivo Condensed"; // 75 % width, 800
+    out property <string> font-title: "Archivo SemiCondensed"; // 87.5 % width, 700
+    out property <length> fs-12: 12px;
+    out property <length> fs-13: 13px;
+    out property <length> fs-14: 14px;
+    out property <length> fs-15: 15px;
+    out property <length> fs-17: 17px;
+    out property <length> fs-state: 38px;
+    out property <length> lh-16: 16px;
+    out property <length> lh-18: 18px;
+    out property <length> lh-20: 20px;
+    out property <length> lh-22: 22px;
+    out property <length> lh-state: 40px;
+    out property <int> w-regular: 400;
+    out property <int> w-medium: 500;
+    out property <int> w-bold: 700;
+    out property <int> w-heavy: 800;
+
+    // ---------------------------------------------------------------- 4 px grid
+    out property <length> sp-2: 2px;
+    out property <length> sp-4: 4px;
+    out property <length> sp-6: 6px;
+    out property <length> sp-8: 8px;
+    out property <length> sp-12: 12px;
+    out property <length> sp-16: 16px;
+    out property <length> sp-20: 20px;
+    out property <length> sp-24: 24px;
+    out property <length> r-2: 2px;
+    out property <length> r-3: 3px;
+    out property <length> r-8: 8px;
+
+    // ---------------------------------------------------------------- measures
+    out property <length> win-w: 420px;
+    out property <length> win-h: 640px;
+    out property <length> titlebar-h: 36px;
+    out property <length> tally-h: 4px;
+    out property <length> tabs-h: 44px;
+    out property <length> foot-h: 36px;
+    out property <length> hero-h: 156px;
+    out property <length> collar: 104px;
+    out property <length> lamp: 86px;
+    out property <length> lamp-pressed: 80px;
+    out property <length> lamp-icon: 36px;
+    out property <length> select-h: 44px;
+    out property <length> row-h: 44px;
+    out property <length> radio-row-h: 48px;
+    out property <length> button-h: 36px;
+    out property <length> segmented-h: 32px;
+    out property <length> key-h: 34px;
+    out property <length> key-min-w: 150px;
+    out property <length> meter-h: 14px;
+    out property <length> menu-item-h: 34px;
+    out property <length> icon: 16px;
+    out property <length> line-w: 1px;
+
+    // ---------------------------------------------------------------- motion
+    out property <duration> t-color: 120ms;
+    out property <duration> t-switch: 140ms;
+    out property <duration> t-press: 80ms;
+    out property <duration> t-blink: 1s;
+    out property <float> disabled-opacity: 0.4;
+    out property <float> meter-off-opacity: 0.45;
+}

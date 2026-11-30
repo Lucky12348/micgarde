@@ -3,53 +3,43 @@
 // ambre = introuvable). Tous les contrôles sont ivoire sur graphite. Aucune ombre.
 // Grille de 4 px, IBM Plex Sans / Sans Condensed / Mono intégrées.
 
-import "fonts/IBMPlexSans-Regular.ttf";
-import "fonts/IBMPlexSans-Medium.ttf";
-import "fonts/IBMPlexSans-SemiBold.ttf";
-import "fonts/IBMPlexSansCondensed-SemiBold.ttf";
-import "fonts/IBMPlexSansCondensed-Bold.ttf";
-import "fonts/IBMPlexMono-Regular.ttf";
-import "fonts/IBMPlexMono-Medium.ttf";
+import { Theme } from "theme.slint";
+export { Theme }
 
+// Bridge from the v1 token names to the v2 Theme global (replaced by the v2 screens).
 global T {
-    // surfaces
-    out property <color> bg: #121314;
-    out property <color> surface: #1A1B1D;
-    out property <color> surface-2: #222427;
-    out property <color> surface-3: #2C2E32;
-    out property <color> line: #2C2E31;
-    out property <color> line-strong: #3F4247;
-    // texte
-    out property <color> text: #ECEAE4;
-    out property <color> text-2: #A6A8AB;
-    out property <color> text-3: #888B90;
-    out property <color> text-dis: #5C5F64;
-    // contrôles
-    out property <color> ctl: #ECEAE4;
-    out property <color> ctl-hover: #FFFFFF;
-    out property <color> ctl-press: #CBC8BF;
-    out property <color> on-ctl: #121314;
-    // états du micro
-    out property <color> live: #B5F23D;
-    out property <color> live-tint: #1A220E;
-    out property <color> live-line: #56731F;
-    out property <color> live-hover: #202B10;
-    out property <color> mute: #E5483F;
-    out property <color> mute-ink: #FF7A70;
-    out property <color> mute-hover: #EE5A51;
-    out property <color> mute-press: #C93A32;
-    out property <color> warn: #F0B44C;
-    out property <color> warn-tint: #211B0F;
-    out property <color> warn-line: #7A5D24;
-    // vumètres
-    out property <color> seg-off: #25272A;
-    out property <color> seg-raw: #A6A8AB;
-    out property <color> seg-clean: #B5F23D;
-    out property <color> seg-hot: #F0B44C;
-    // typographie
-    out property <string> ui: "IBM Plex Sans";
-    out property <string> cond: "IBM Plex Sans Condensed";
-    out property <string> mono: "IBM Plex Mono";
+    out property <color> bg: Theme.bg;
+    out property <color> surface: Theme.surface;
+    out property <color> surface-2: Theme.surface-2;
+    out property <color> surface-3: Theme.surface-3;
+    out property <color> line: Theme.line;
+    out property <color> line-strong: Theme.line-strong;
+    out property <color> text: Theme.text;
+    out property <color> text-2: Theme.text-2;
+    out property <color> text-3: Theme.text-3;
+    out property <color> text-dis: Theme.text-dis;
+    out property <color> ctl: Theme.ctl;
+    out property <color> ctl-hover: Theme.ctl-hover;
+    out property <color> ctl-press: Theme.ctl-press;
+    out property <color> on-ctl: Theme.on-ctl;
+    out property <color> live: Theme.live;
+    out property <color> live-tint: Theme.surface;
+    out property <color> live-line: Theme.line-strong;
+    out property <color> live-hover: Theme.surface-2;
+    out property <color> mute: Theme.mute;
+    out property <color> mute-ink: Theme.mute-ink;
+    out property <color> mute-hover: Theme.mute;
+    out property <color> mute-press: Theme.mute-press;
+    out property <color> warn: Theme.warn;
+    out property <color> warn-tint: Theme.surface;
+    out property <color> warn-line: Theme.warn;
+    out property <color> seg-off: Theme.seg-off;
+    out property <color> seg-raw: Theme.seg-raw;
+    out property <color> seg-clean: Theme.seg-clean;
+    out property <color> seg-hot: Theme.seg-hot;
+    out property <string> ui: Theme.font-ui;
+    out property <string> cond: Theme.font-title;
+    out property <string> mono: Theme.font-mono;
 }
 
 // ------------------------------------------------------------------ icônes (repère 24 / 16)
@@ -172,7 +162,7 @@ component Switch inherits Rectangle {
     opacity: enabled ? 1 : 0.4;
     background: on ? (hover ? T.ctl-hover : T.ctl) : T.surface-3;
     border-width: 1px;
-    border-color: on ? T.ctl : hover ? #5A5E63 : T.line-strong;
+    border-color: on ? T.ctl : hover ? T.text-2 : T.line-strong;
     Rectangle {
         width: 14px;
         height: 14px;
@@ -335,10 +325,10 @@ export component MainWindow inherits Window {
     background: T.bg;
     default-font-family: T.ui;
     default-font-size: 13px;
-    min-width: 380px;
-    max-width: 380px;
-    min-height: 524px;
-    max-height: 524px;
+    min-width: Theme.win-w;
+    max-width: Theme.win-w;
+    min-height: Theme.win-h - Theme.titlebar-h;
+    max-height: Theme.win-h - Theme.titlebar-h;
 
     in property <image> app-icon;
     in-out property <int> tab; // 0 Micro, 1 Réglages, 2 Réglages › Badge
@@ -385,6 +375,7 @@ export component MainWindow inherits Window {
     in property <string> nvidia-help;
     in property <string> engine-summary;
     in property <string> engine-status;
+    in property <int> theme-choice; // 0 dark, 1 light, 2 system
 
     callback toggle-mute();
     callback select-device(int);
@@ -405,6 +396,7 @@ export component MainWindow inherits Window {
     callback open-github();
     callback set-engine(int);
     callback download-nvidia();
+    callback set-theme(int);
 
     property <bool> module-installed: module-state == 2 || module-state == 3;
 
@@ -460,14 +452,14 @@ export component MainWindow inherits Window {
                         height: 64px;
                         y: (parent.height - self.height) / 2;
                         border-radius: 32px;
-                        background: root.mic-state == 0 ? T.live : root.mic-state == 1 ? #FFFFFF : transparent;
+                        background: root.mic-state == 0 ? T.live : root.mic-state == 1 ? Theme.on-mute : transparent;
                         border-width: root.mic-state == 2 ? 2px : 0px;
                         border-color: T.warn;
                         MicIcon {
                             size: 28px;
                             kind: root.mic-state;
                             ink: root.mic-state == 0 ? T.bg : root.mic-state == 1 ? T.mute : T.warn;
-                            gap: #FFFFFF;
+                            gap: Theme.on-mute;
                         }
                     }
                     VerticalLayout {
@@ -479,12 +471,12 @@ export component MainWindow inherits Window {
                             font-size: 30px;
                             font-weight: 700;
                             letter-spacing: 0.6px;
-                            color: root.mic-state == 0 ? T.live : root.mic-state == 1 ? #FFFFFF : T.warn;
+                            color: root.mic-state == 0 ? T.live : root.mic-state == 1 ? Theme.on-mute : T.warn;
                         }
                         if root.mic-state == 2: Small { text: "Rebranche le micro ou choisis-en un autre"; }
                         if root.mic-state != 2: hint-row := HorizontalLayout {
                             spacing: 6px;
-                            property <color> ink: root.mic-state == 1 ? #FFFFFF : T.text-2;
+                            property <color> ink: root.mic-state == 1 ? Theme.on-mute : T.text-2;
                             Small { text: "Clic ou"; color: parent.ink; font-weight: root.mic-state == 1 ? 500 : 400; }
                             Rectangle {
                                 width: kc.preferred-width + 10px;

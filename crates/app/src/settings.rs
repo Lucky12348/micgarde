@@ -56,6 +56,20 @@ pub enum Engine {
     Nvidia,
 }
 
+/// Window theme (order = the Appearance › Theme segmented control).
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
+pub enum ThemeChoice {
+    #[default]
+    Dark,
+    Light,
+    /// Follows Windows' "app mode" (AppsUseLightTheme), live.
+    System,
+}
+
+impl ThemeChoice {
+    pub const ALL: [ThemeChoice; 3] = [ThemeChoice::Dark, ThemeChoice::Light, ThemeChoice::System];
+}
+
 /// "Mic muted" badge style (order = list in the Settings › Badge sub-view).
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub enum BadgeStyle {
@@ -123,6 +137,7 @@ pub struct Settings {
     /// "Later" on the invitation to install noise reduction.
     pub onboarding_dismissed: bool,
     pub engine: Engine,
+    pub theme: ThemeChoice,
 }
 
 impl Default for Settings {
@@ -143,6 +158,7 @@ impl Default for Settings {
             nvidia_intensity: 1.0,
             onboarding_dismissed: false,
             engine: Engine::DeepFilter,
+            theme: ThemeChoice::Dark,
         }
     }
 }

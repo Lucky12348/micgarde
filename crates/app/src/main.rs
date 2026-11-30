@@ -17,6 +17,8 @@ mod hook;
 mod icon;
 mod overlay;
 mod settings;
+mod snapshot;
+mod theme;
 mod tray;
 mod window_focus;
 
@@ -36,7 +38,7 @@ slint::include_modules!();
 /// APO DLL, built before the app and embedded in the executable.
 static APO_DLL: &[u8] = include_bytes!(env!("MICGARDE_APO_DLL"));
 
-const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id>        (administrator)\n  apo-uninstall               (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>";
+const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id>        (administrator)\n  apo-uninstall               (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>\n  ui-snapshot <folder>";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -58,6 +60,7 @@ fn main() {
                 "engine-test" => engine_test(),
                 "nvidia-test" => nvidia_test(),
                 "set" => args.get(2).map_or(Err(USAGE.into()), |v| set(v)),
+                "ui-snapshot" => args.get(2).map_or(Err(USAGE.into()), |dir| snapshot::run(Path::new(dir))),
                 _ => Err(USAGE.into()),
             }
         }
@@ -279,6 +282,7 @@ fn run_gui(show: bool) {
     ui.on_open_github(move || ui_post(UiAction::OpenGithub));
     ui.on_set_engine(move |i| ui_post(UiAction::SetEngine(i.max(0) as usize)));
     ui.on_download_nvidia(move || ui_post(UiAction::DownloadNvidia));
+    ui.on_set_theme(move |i| ui_post(UiAction::SetTheme(i.max(0) as usize)));
     ui.window().on_close_requested(|| {
         post(Event::WindowHidden);
         CloseRequestResponse::HideWindow

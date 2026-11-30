@@ -26,9 +26,9 @@ use crate::engine::{EngineStatus, ExternalEngine};
 use crate::hook::{self, HookEvent};
 use crate::icon::{self, MicState};
 use crate::overlay::{Badge, Overlay, SystemEvent};
-use crate::settings::{key_name, log, BadgeStyle, Engine, Position, Settings};
+use crate::settings::{key_name, log, BadgeStyle, Engine, Position, Settings, ThemeChoice};
 use crate::tray::{self, Tray};
-use crate::{apo_setup, autostart, beep, elevate, MainWindow};
+use crate::{apo_setup, autostart, beep, elevate, theme, MainWindow, Theme};
 
 const GITHUB: &str = "https://github.com/Lucky12348/micgarde";
 const NVIDIA_DOWNLOAD: &str = "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/";
@@ -75,6 +75,7 @@ pub enum UiAction {
     OpenGithub,
     SetEngine(usize),
     DownloadNvidia,
+    SetTheme(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -237,6 +238,7 @@ impl Controller {
         if !c.settings.start_muted && c.attach_configured() {
             c.want_muted = c.audio.muted().unwrap_or(false);
         }
+        c.apply_theme();
         c.refresh_devices();
         c.ensure_attached_and_apply();
         c.tick.start(TimerMode::Repeated, Duration::from_secs(1), || post(Event::Tick));
@@ -261,6 +263,7 @@ impl Controller {
                 self.audio.detach(); // audio objects may be stale after sleep
                 self.ensure_attached_and_apply();
             }
+            Event::System(SystemEvent::ThemeChanged) => self.apply_theme(),
             Event::System(SystemEvent::DisplayChanged) => {
                 if let Some(o) = &self.overlay {
                     o.invalidate();
@@ -354,6 +357,12 @@ impl Controller {
             }),
             UiAction::BadgePosition(i) => self.update(|s| s.badge_position = s.badge_style.fit(Position::ALL[i.min(5)])),
             UiAction::BadgeLive(on) => self.update(|s| s.badge_live = on),
+            UiAction::SetTheme(i) => {
+                self.settings.theme = ThemeChoice::ALL[i.min(2)];
+                self.settings.save();
+                self.apply_theme();
+                self.refresh();
+            }
             UiAction::OpenGithub => open_url(GITHUB),
             UiAction::DownloadNvidia => open_url(NVIDIA_DOWNLOAD),
             UiAction::SetEngine(i) => {
@@ -392,6 +401,14 @@ impl Controller {
             Ok(()) => (true, false, "NVIDIA Broadcast quality · on the RTX graphics card".into()),
             Err(Unavailable::NoNvidiaGpu) => (false, false, "Requires an NVIDIA RTX card".into()),
             Err(_) => (false, true, "NVIDIA engine to install (free)".into()),
+        }
+    }
+
+    /// Applies the theme choice (Windows' app mode for "System"); instant, no restart.
+    fn apply_theme(&mut self) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.global::<Theme>().set_dark(theme::is_dark(self.settings.theme));
+            ui.set_theme_choice(ThemeChoice::ALL.iter().position(|t| *t == self.settings.theme).unwrap_or(0) as i32);
         }
     }
 

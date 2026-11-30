@@ -2906,6 +2906,7 @@ name = "micgarde"
 version = "0.1.0"
 dependencies = [
  "micgarde-shared",
+ "png",
  "raw-window-handle",
  "serde",
  "serde_json",

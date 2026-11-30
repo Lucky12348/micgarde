@@ -1,0 +1,98 @@
+//! `MicGarde.exe ui-snapshot <folder>`: renders the window in every reference state of the
+//! mockup (both themes, both languages) to PNG files, without touching the real mic or
+//! settings. Used to compare the UI with micgarde-maquette-v2.html and to check scaling
+//! (run with the SLINT_SCALE_FACTOR environment variable set to 1.25 or 1.5).
+
+use std::path::Path;
+
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+
+use crate::{MainWindow, Theme};
+
+type Setup = fn(&MainWindow);
+
+fn strings(items: &[&str]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(items.iter().map(|s| SharedString::from(*s)).collect::<Vec<_>>()))
+}
+
+/// Common baseline: live mic, module active, DeepFilterNet at 24 dB.
+fn base(ui: &MainWindow) {
+    ui.set_version("v1.4.0".into());
+    ui.set_devices(strings(&["Microphone (3- USB MICROPHONE)", "Headset for communication (Arctis 7 Chat)", "Microphone array (Realtek(R) Audio)"]));
+    ui.set_device_index(0);
+    ui.set_device_label("Microphone (3- USB MICROPHONE)".into());
+    ui.set_toggle_keys(strings(&["CTRL", "F2"]));
+    ui.set_ptt_keys(strings(&["F3"]));
+    ui.set_mic_state(0);
+    ui.set_raw_level(0.62);
+    ui.set_clean_level(0.45);
+    ui.set_raw_db("−12 dB".into());
+    ui.set_clean_db("−18 dB".into());
+    ui.set_noise_on(true);
+    ui.set_step(3);
+    ui.set_step_label("24 dB".into());
+    ui.set_module_state(3);
+    ui.set_tech("Active · 2 % CPU · 48 kHz".into());
+    ui.set_beeps(true);
+    ui.set_autostart(true);
+    ui.set_badge_style(1);
+    ui.set_badge_position(2);
+}
+
+const SCENES: &[(&str, Setup)] = &[
+    ("1-live", |_| {}),
+    ("2-muted", |ui| {
+        ui.set_mic_state(1);
+        ui.set_clean_off(true);
+        ui.set_clean_level(0.0);
+        ui.set_clean_db("muted".into());
+    }),
+    ("3-onboarding", |ui| {
+        ui.set_module_state(0);
+        ui.set_clean_off(true);
+        ui.set_clean_level(0.0);
+        ui.set_clean_db("—".into());
+    }),
+    ("4-not-found", |ui| {
+        ui.set_mic_state(2);
+        ui.set_raw_off(true);
+        ui.set_clean_off(true);
+        ui.set_raw_level(0.0);
+        ui.set_clean_level(0.0);
+        ui.set_raw_db("—".into());
+        ui.set_clean_db("—".into());
+    }),
+    ("5-settings", |ui| ui.set_tab(1)),
+    ("5b-badge", |ui| ui.set_tab(2)),
+    ("5x-engine", |ui| ui.set_tab(3)),
+];
+
+fn write_png(path: &Path, buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>) -> Result<(), String> {
+    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), buffer.width(), buffer.height());
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+    writer.write_image_data(buffer.as_bytes()).map_err(|e| e.to_string())
+}
+
+pub fn run(dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for dark in [true, false] {
+        for (name, setup) in SCENES {
+            let ui = MainWindow::new().map_err(|e| e.to_string())?;
+            ui.global::<Theme>().set_dark(dark);
+            base(&ui);
+            setup(&ui);
+            // Off screen: the window must exist for the renderer, but never shows up.
+            ui.window().set_position(slint::PhysicalPosition::new(-20_000, -20_000));
+            ui.show().map_err(|e| e.to_string())?;
+            let shot = ui.window().take_snapshot().map_err(|e| e.to_string())?;
+            let _ = ui.hide();
+            let file = dir.join(format!("{name}-{}.png", if dark { "dark" } else { "light" }));
+            write_png(&file, &shot)?;
+            println!("{}", file.display());
+        }
+    }
+    Ok(())
+}
