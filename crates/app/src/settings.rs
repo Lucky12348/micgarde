@@ -126,6 +126,8 @@ pub struct Settings {
     pub theme: ThemeChoice,
     /// Defaults to Windows' language on first run, then saved.
     pub language: Language,
+    /// Daily check for a newer MicGarde release on GitHub.
+    pub check_updates: bool,
 }
 
 impl Default for Settings {
@@ -148,6 +150,7 @@ impl Default for Settings {
             engine: Engine::DeepFilter,
             theme: ThemeChoice::Dark,
             language: Language::default(),
+            check_updates: true,
         }
     }
 }

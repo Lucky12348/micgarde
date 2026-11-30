@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 const INSTALL_DIR: &str = r"C:\Program Files\MicGarde";
 const DLL_NAME: &str = "micgarde_apo.dll";
 const CAPTURE_ROOT: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture";
-const STATE_KEY: &str = r"SOFTWARE\MicGarde";
+use micgarde_shared::{is_valid_sid, OWNER_SID_VALUE, STATE_KEY};
 /// PKEY_FX_StreamEffectClsid: APO applied to the mic's stream (SFX).
 const PKEY_FX_STREAM: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5";
 /// PKEY_CompositeFX_StreamEffectClsid (Windows 8.1+): list of SFX.
@@ -156,8 +156,13 @@ fn install_dll(bytes: &[u8]) -> Res<PathBuf> {
     Ok(target)
 }
 
-pub fn install(dll_bytes: &[u8], device_id: &str) -> Res<()> {
+/// `owner_sid`: account that will use the module (the non-elevated user who asked for the
+/// installation, passed on the command line), the only one allowed to open its shared memory.
+pub fn install(dll_bytes: &[u8], device_id: &str, owner_sid: &str) -> Res<()> {
     let endpoint = endpoint_key(device_id)?;
+    if !is_valid_sid(owner_sid) {
+        return Err(format!("Invalid account identifier: {owner_sid}"));
+    }
     enable_backup_restore_privileges()?;
     // Moving to another mic: first remove the effect from the old one.
     if let Some(previous) = read_installed_endpoint().filter(|p| *p != endpoint) {
@@ -195,6 +200,7 @@ pub fn install(dll_bytes: &[u8], device_id: &str) -> Res<()> {
     let state = create_key(HKEY_LOCAL_MACHINE, STATE_KEY, false)?;
     set_string(&state, Some("Endpoint"), &endpoint)?;
     set_dword(&state, "Protocol", micgarde_shared::PROTOCOL)?;
+    set_string(&state, Some(OWNER_SID_VALUE), owner_sid)?;
 
     restart_audio_service()
 }
@@ -223,6 +229,31 @@ fn remove_fx_values(endpoint: &str) -> Res<()> {
     Ok(())
 }
 
+/// SID of the account running this process ("S-1-5-21-…").
+pub fn current_user_sid() -> Option<String> {
+    use windows::Win32::Foundation::{CloseHandle, HLOCAL, LocalFree};
+    use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+    use windows::Win32::Security::{GetTokenInformation, TokenUser, TOKEN_QUERY, TOKEN_USER};
+    use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+    // SAFETY: token of the current process, buffer sized by the first call, string freed.
+    unsafe {
+        let mut token = Default::default();
+        OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).ok()?;
+        let mut len = 0u32;
+        let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
+        let mut buf = vec![0u8; len as usize];
+        let got = GetTokenInformation(token, TokenUser, Some(buf.as_mut_ptr().cast()), len, &mut len);
+        let _ = CloseHandle(token);
+        got.ok()?;
+        let user = &*(buf.as_ptr() as *const TOKEN_USER);
+        let mut text = windows::core::PWSTR::null();
+        ConvertSidToStringSidW(user.User.Sid, &mut text).ok()?;
+        let sid = text.to_string().ok();
+        let _ = LocalFree(Some(HLOCAL(text.0.cast())));
+        sid
+    }
+}
+
 pub fn uninstall() -> Res<()> {
     enable_backup_restore_privileges()?;
     if let Some(endpoint) = read_installed_endpoint() {
@@ -239,11 +270,20 @@ pub fn uninstall() -> Res<()> {
 }
 
 pub fn read_installed_endpoint() -> Option<String> {
-    let mut buf = [0u16; 128];
+    read_state_string("Endpoint")
+}
+
+/// Account (SID) that owns the installed module.
+pub fn read_installed_owner() -> Option<String> {
+    read_state_string(OWNER_SID_VALUE)
+}
+
+fn read_state_string(name: &str) -> Option<String> {
+    let mut buf = [0u16; 200];
     let mut size = (buf.len() * 2) as u32;
     // SAFETY: local buffer and consistent size.
     let e = unsafe {
-        RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(STATE_KEY), w!("Endpoint"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size))
+        RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(STATE_KEY), &HSTRING::from(name), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size))
     };
     if e.is_err() { return None; }
     let len = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());

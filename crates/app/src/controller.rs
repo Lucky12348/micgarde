@@ -35,6 +35,9 @@ const GITHUB: &str = "https://github.com/Lucky12348/micgarde";
 const NVIDIA_DOWNLOAD: &str = "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/";
 /// Time without mic use before the NVIDIA engine is released.
 const ENGINE_IDLE: Duration = Duration::from_secs(60);
+/// Update checks: shortly after startup, then once a day.
+const UPDATE_FIRST: Duration = Duration::from_secs(20);
+const UPDATE_INTERVAL: Duration = Duration::from_secs(24 * 3600);
 const VK_BACK: u32 = 0x08;
 const VK_ESCAPE: u32 = 0x1B;
 
@@ -52,6 +55,10 @@ pub enum Event {
     MeterTick,
     PttWatchdog,
     ModuleDone(Result<(), String>),
+    /// Result of the background update check.
+    UpdateChecked(Result<Option<crate::update::Release>, String>),
+    /// The installer was started (it closes and restarts MicGarde), or failed.
+    UpdateStarted(Result<(), String>),
     Ui(UiAction),
 }
 
@@ -79,6 +86,7 @@ pub enum UiAction {
     SetTheme(usize),
     OpenLog,
     Minimize,
+    InstallUpdate,
     SetLanguage(usize),
 }
 
@@ -99,6 +107,8 @@ enum Module {
     OtherMic = 4,
     Error = 5,
     Outdated = 6,
+    /// Installed and owned by another Windows account.
+    OtherUser = 7,
 }
 
 thread_local! {
@@ -188,6 +198,13 @@ pub struct Controller {
     /// Last time an app was using the mic (module active): the NVIDIA engine is
     /// released after ENGINE_IDLE without use, to give back its ~350 MB of memory.
     last_stream: Option<std::time::Instant>,
+    /// Newer release found by the update check.
+    update: Option<crate::update::Release>,
+    update_busy: bool,
+    update_error: Option<String>,
+    next_update_check: std::time::Instant,
+    /// SID of this Windows account (the module's owner when installed from here).
+    user_sid: Option<String>,
     /// The window was already placed this session (later shows keep where the user moved it).
     placed: bool,
     tick: Timer,
@@ -228,6 +245,11 @@ impl Controller {
             external: None,
             nvidia_gpu: afx::nvidia_gpu_present(),
             last_stream: None,
+            update: None,
+            update_busy: false,
+            update_error: None,
+            next_update_check: std::time::Instant::now() + UPDATE_FIRST,
+            user_sid: apo_setup::current_user_sid(),
             placed: false,
             tick: Timer::default(),
             meter_timer: Timer::default(),
@@ -239,6 +261,7 @@ impl Controller {
         }
         c.apply_theme();
         c.apply_language();
+        std::thread::spawn(crate::update::clean_download);
         c.refresh_devices();
         c.ensure_attached_and_apply();
         c.tick.start(TimerMode::Repeated, Duration::from_secs(1), || post(Event::Tick));
@@ -277,6 +300,7 @@ impl Controller {
                 tray::MENU_OPEN => self.show_window(),
                 tray::MENU_TOGGLE => self.toggle(),
                 tray::MENU_NOISE => self.set_noise(!self.settings.noise_enabled),
+                tray::MENU_UPDATE => self.install_update(),
                 tray::MENU_QUIT => {
                     hook::stop();
                     let _ = slint::quit_event_loop();
@@ -313,6 +337,22 @@ impl Controller {
                     log(&format!("Audio module: {m}"));
                 }
                 self.control = None;
+                self.refresh();
+            }
+            Event::UpdateChecked(Ok(release)) => {
+                if let Some(r) = &release {
+                    log(&format!("Update available: {}", r.version));
+                }
+                self.update = release;
+                self.refresh();
+            }
+            Event::UpdateChecked(Err(e)) => log(&format!("Update check: {e}")),
+            Event::UpdateStarted(result) => {
+                self.update_busy = false;
+                self.update_error = result.err();
+                if let Some(e) = &self.update_error {
+                    log(&format!("Update: {e}"));
+                }
                 self.refresh();
             }
             Event::Ui(action) => self.ui_action(action),
@@ -373,6 +413,7 @@ impl Controller {
                 self.apply_language();
                 self.refresh();
             }
+            UiAction::InstallUpdate => self.install_update(),
             UiAction::OpenLog => open_url(&crate::settings::folder().join("micgarde.log").to_string_lossy()),
             UiAction::Minimize => {
                 if let Some(ui) = self.ui.upgrade() {
@@ -604,7 +645,8 @@ impl Controller {
             return;
         }
         let device = self.settings.device_id.clone();
-        if install && device.is_none() {
+        let sid = apo_setup::current_user_sid();
+        if install && (device.is_none() || sid.is_none()) {
             return;
         }
         self.module_busy = true;
@@ -612,7 +654,7 @@ impl Controller {
         self.refresh();
         std::thread::spawn(move || {
             let result = match device {
-                Some(id) if install => elevate::run(&["apo-install", &id]),
+                Some(id) if install => elevate::run(&["apo-install", &id, sid.as_deref().unwrap_or_default()]),
                 _ => elevate::run(&["apo-uninstall"]),
             };
             post(Event::ModuleDone(result));
@@ -628,8 +670,10 @@ impl Controller {
         }
         let installed = apo_setup::read_installed_endpoint();
         let current = self.settings.device_id.as_deref().and_then(|id| apo_setup::endpoint_key(id).ok());
+        let owner = apo_setup::read_installed_owner();
         match (installed, current) {
             (None, _) => (Module::Absent, String::new()),
+            (Some(_), _) if owner.is_some() && owner != self.user_sid => (Module::OtherUser, String::new()),
             (Some(i), Some(c)) if i == c && apo_setup::read_installed_protocol() < micgarde_shared::PROTOCOL => {
                 (Module::Outdated, String::new())
             }
@@ -643,7 +687,28 @@ impl Controller {
 
     // ---------------------------------------------------------------- minuteries
 
+    /// Daily update check, in the background.
+    fn maybe_check_update(&mut self) {
+        if !self.settings.check_updates || std::time::Instant::now() < self.next_update_check {
+            return;
+        }
+        self.next_update_check = std::time::Instant::now() + UPDATE_INTERVAL;
+        std::thread::spawn(|| post(Event::UpdateChecked(crate::update::check())));
+    }
+
+    fn install_update(&mut self) {
+        let Some(release) = self.update.clone() else { return };
+        if self.update_busy {
+            return;
+        }
+        self.update_busy = true;
+        self.update_error = None;
+        self.refresh();
+        std::thread::spawn(move || post(Event::UpdateStarted(crate::update::install(&release))));
+    }
+
     fn on_tick(&mut self) {
+        self.maybe_check_update();
         if self.control.is_none() {
             self.control = ControlView::open();
             self.push_control();
@@ -705,10 +770,13 @@ impl Controller {
     fn show_window(&mut self) {
         if let Some(ui) = self.ui.upgrade() {
             // First appearance of the session: bottom-right corner, next to the notification icon.
+            // On a small screen the window gets shorter and its content scrolls.
             if !self.placed {
                 self.placed = true;
                 let theme = ui.global::<Theme>();
-                crate::window_focus::place_bottom_right(ui.window(), theme.get_win_w(), theme.get_win_h());
+                let available = crate::window_focus::available_height().unwrap_or(theme.get_win_h());
+                ui.set_available_height(available);
+                crate::window_focus::place_bottom_right(ui.window(), theme.get_win_w(), theme.get_win_h().min(available));
             }
             let _ = ui.show();
             // show() does nothing on a window that is visible but behind others: bring it
@@ -740,6 +808,7 @@ impl Controller {
         let toggle = key_name(self.settings.toggle_key, self.settings.toggle_mods, lang);
 
         if let Some(tray) = &mut self.tray {
+            tray.set_update(self.update.as_ref().map(|r| r.version.as_str()));
             let label = match state {
                 MicState::Live => tr(lang, "live"),
                 MicState::Muted => tr(lang, "muted"),
@@ -846,5 +915,8 @@ impl Controller {
         ui.set_badge_position(Position::ALL.iter().position(|p| *p == s.badge_position).unwrap_or(2) as i32);
         ui.set_badge_live(s.badge_live);
         ui.set_language(if s.language == Language::French { 0 } else { 1 });
+        ui.set_update_version(self.update.as_ref().map_or_else(SharedString::new, |r| r.version.as_str().into()));
+        ui.set_update_busy(self.update_busy);
+        ui.set_update_error(self.update_error.clone().unwrap_or_default().into());
     }
 }

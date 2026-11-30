@@ -57,6 +57,9 @@ cleaned-up voice, with nothing to set up on their side.
     the module falls back to DeepFilterNet automatically.
 - **On-screen badge**: label, icon only, bar or frame, in 6 positions, with an optional green
   "LIVE" badge. You can also turn it off.
+- **Updates**: MicGarde checks GitHub once a day for a newer release and offers to install it
+  (the download is checked against the release's SHA-256 checksums). To turn the check off,
+  set `"check_updates": false` in `%APPDATA%\MicGarde\settings.json`.
 - **Also**: beeps on every change, start with Windows, start muted, dark / light / system
   theme, English and French.
 
@@ -161,6 +164,8 @@ Requirements: [Rust](https://rustup.rs) (`x86_64-pc-windows-gnu` toolchain) and 
 
 - `MicGarde.exe status` shows the live module state.
 - `MicGarde.exe set on|off|<dB>` changes the module settings.
+- `MicGarde.exe update-check [--download]` shows the latest release and, with `--download`,
+  downloads and verifies its installer without running it.
 - `MicGarde.exe ui-snapshot <folder>` renders every screen state to PNG: dark and light,
   French and English, plus the components board, the tray icons and the badges.
 

@@ -11,9 +11,13 @@ pub const MENU_OPEN: &str = "open";
 pub const MENU_TOGGLE: &str = "toggle";
 pub const MENU_NOISE: &str = "noise";
 pub const MENU_QUIT: &str = "quit";
+pub const MENU_UPDATE: &str = "update";
 
 pub struct Tray {
     icon: TrayIcon,
+    menu: Menu,
+    /// "Install update x.y.z", at the top of the menu while an update is available.
+    update: Option<(MenuItem, String)>,
     open: MenuItem,
     quit: MenuItem,
     toggle: MenuItem,
@@ -55,13 +59,13 @@ impl Tray {
         let light_taskbar = crate::theme::taskbar_is_light();
         let icons = make_icons(light_taskbar);
         let icon = TrayIconBuilder::new()
-            .with_menu(Box::new(menu))
+            .with_menu(Box::new(menu.clone()))
             .with_menu_on_left_click(false)
             .with_tooltip("MicGarde")
             .with_icon(icons[2].clone())
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Tray { icon, open, quit, toggle, noise, icons, state: None, lang, light_taskbar })
+        Ok(Tray { icon, menu, update: None, open, quit, toggle, noise, icons, state: None, lang, light_taskbar })
     }
 
     /// Follows the taskbar's light / dark mode (icon variant).
@@ -70,6 +74,25 @@ impl Tray {
             self.light_taskbar = light;
             self.icons = make_icons(light);
             self.state = None; // forces the icon update
+        }
+    }
+
+    /// Shows "Install update x.y.z" at the top of the menu (None removes it).
+    pub fn set_update(&mut self, version: Option<&str>) {
+        let text = version.map(|v| format!("{} {v}", tr(self.lang, "Install update")));
+        match (&self.update, text) {
+            (Some((_, current)), Some(text)) if *current == text => {}
+            (_, text) => {
+                if let Some((item, _)) = self.update.take() {
+                    let _ = self.menu.remove(&item);
+                    let _ = self.menu.remove_at(0); // its separator
+                }
+                if let Some(text) = text {
+                    let item = MenuItem::with_id(MENU_UPDATE, &text, true, None);
+                    let _ = self.menu.insert_items(&[&item, &PredefinedMenuItem::separator()], 0);
+                    self.update = Some((item, text));
+                }
+            }
         }
     }
 

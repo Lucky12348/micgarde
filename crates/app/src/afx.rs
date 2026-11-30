@@ -25,6 +25,9 @@ type GetU32 = unsafe extern "C" fn(*mut c_void, *const c_char, *mut u32) -> i32;
 type Load = unsafe extern "C" fn(*mut c_void) -> i32;
 type Run = unsafe extern "C" fn(*mut c_void, *const *const f32, *mut *mut f32, u32, u32) -> i32;
 
+/// Signer of NVAudioEffects.dll.
+const NVIDIA_PUBLISHER: &str = "NVIDIA Corporation";
+
 /// Why the NVIDIA engine cannot be used (shown in the settings).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Unavailable {
@@ -33,13 +36,14 @@ pub enum Unavailable {
     Failed(String),
 }
 
-/// Location of the NVIDIA Audio Effects package: variables set by the installer
-/// (redistributable: NVAFX_SDK_DIR, SDK: AFX_SDK_ROOT), otherwise the default folder.
+/// Location of the NVIDIA Audio Effects package: the default folder in Program Files first
+/// (only administrators can write there), then the variables set by NVIDIA's installer
+/// (redistributable: NVAFX_SDK_DIR, SDK: AFX_SDK_ROOT). The DLL's signature is checked
+/// before loading anyway.
 pub fn sdk_dir() -> Option<PathBuf> {
-    let candidates = ["NVAFX_SDK_DIR", "AFX_SDK_ROOT"]
-        .iter()
-        .filter_map(|v| std::env::var_os(v).map(PathBuf::from))
-        .chain([PathBuf::from(r"C:\Program Files\NVIDIA Corporation\NVIDIA Audio Effects SDK")]);
+    let candidates = [PathBuf::from(r"C:\Program Files\NVIDIA Corporation\NVIDIA Audio Effects SDK")]
+        .into_iter()
+        .chain(["NVAFX_SDK_DIR", "AFX_SDK_ROOT"].iter().filter_map(|v| std::env::var_os(v).map(PathBuf::from)));
     candidates.into_iter().find(|p| find_file(p, &|n| n.eq_ignore_ascii_case(DLL_NAME), 3).is_some())
 }
 
@@ -117,6 +121,10 @@ impl Denoiser {
         let dir = sdk_dir().ok_or(Unavailable::NotInstalled)?;
         let dll = find_file(&dir, &|n| n.eq_ignore_ascii_case(DLL_NAME), 3).ok_or(Unavailable::NotInstalled)?;
         let model = find_model(&dir).ok_or(Unavailable::NotInstalled)?;
+        // Only NVIDIA's own, untampered DLL is loaded into MicGarde.
+        if !crate::trust::signed_by(&dll, NVIDIA_PUBLISHER) {
+            return Err(Unavailable::Failed(format!("{DLL_NAME} is not signed by NVIDIA")));
+        }
         let fail = |what: &str, code: i32| Unavailable::Failed(format!("{what} (code {code})"));
         // "Lazy" loading of CUDA modules: without it, the first load can
         // take over a minute and use much more memory (measured: 100 s vs 0.3 s).
@@ -124,7 +132,7 @@ impl Denoiser {
         unsafe {
             std::env::set_var("CUDA_MODULE_LOADING", "LAZY");
         }
-        // SAFETY: loads a signed NVIDIA DLL from its install folder (its
+        // SAFETY: loads the NVIDIA DLL whose signature was just checked, from its install folder (its
         // dependencies are resolved next to it); signatures follow the SDK guide.
         unsafe {
             let module = LoadLibraryExW(&HSTRING::from(dll.as_os_str()), None, LOAD_WITH_ALTERED_SEARCH_PATH)

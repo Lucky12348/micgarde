@@ -15,6 +15,7 @@ pub fn tr(lang: Language, en: &'static str) -> &'static str {
         "Unmute mic" => "Réactiver le micro",
         "Noise reduction" => "Réduction de bruit",
         "Quit" => "Quitter",
+        "Install update" => "Installer la mise à jour",
         "live" => "en direct",
         "muted" => "coupé",
         "not found" => "introuvable",

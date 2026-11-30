@@ -21,6 +21,8 @@ mod settings;
 mod snapshot;
 mod theme;
 mod tray;
+mod update;
+mod trust;
 mod window_focus;
 
 use std::path::Path;
@@ -39,14 +41,17 @@ slint::include_modules!();
 /// APO DLL, built before the app and embedded in the executable.
 static APO_DLL: &[u8] = include_bytes!(env!("MICGARDE_APO_DLL"));
 
-const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id>        (administrator)\n  apo-uninstall               (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>\n  ui-snapshot <folder>";
+const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id> <sid>  (administrator)\n  apo-uninstall               (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>\n  ui-snapshot <folder>\n  update-check [--download]";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let command = args.get(1).map(String::as_str).unwrap_or("");
     let result = match command {
         "" | "--tray" => return run_gui(command != "--tray"),
-        "apo-install" => args.get(2).map_or(Err(USAGE.into()), |id| apo_setup::install(APO_DLL, id)),
+        "apo-install" => match (args.get(2), args.get(3)) {
+            (Some(id), Some(sid)) => apo_setup::install(APO_DLL, id, sid),
+            _ => Err(USAGE.into()),
+        },
         "apo-uninstall" => apo_setup::uninstall(),
         "uninstall-cleanup" => uninstall_cleanup(),
         _ => {
@@ -61,6 +66,7 @@ fn main() {
                 "engine-test" => engine_test(),
                 "nvidia-test" => nvidia_test(),
                 "set" => args.get(2).map_or(Err(USAGE.into()), |v| set(v)),
+                "update-check" => update::diagnose(args.get(2).is_some_and(|a| a == "--download")),
                 "ui-snapshot" => args.get(2).map_or(Err(USAGE.into()), |dir| snapshot::run(Path::new(dir))),
                 _ => Err(USAGE.into()),
             }
@@ -286,6 +292,7 @@ fn run_gui(show: bool) {
     ui.on_set_theme(move |i| ui_post(UiAction::SetTheme(i.max(0) as usize)));
     ui.on_open_log(move || ui_post(UiAction::OpenLog));
     ui.on_minimize(move || ui_post(UiAction::Minimize));
+    ui.on_install_update(move || ui_post(UiAction::InstallUpdate));
     ui.on_set_language(move |i| ui_post(UiAction::SetLanguage(i.max(0) as usize)));
     ui.window().on_close_requested(|| {
         post(Event::WindowHidden);

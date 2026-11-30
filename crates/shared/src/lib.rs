@@ -9,7 +9,22 @@ pub const APO_NAME: &str = "MicGarde Noise Suppression";
 pub const APO_COPYRIGHT: &str = "MicGarde contributors, MIT";
 
 /// APO ↔ app protocol version: the app offers to update an older module.
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
+
+/// HKLM key holding the installed module's state (endpoint, protocol, owner).
+pub const STATE_KEY: &str = r"SOFTWARE\MicGarde";
+/// Value (REG_SZ) with the SID of the Windows account that installed the module: only that
+/// account (plus SYSTEM, the audio service and administrators) can open the shared memory.
+pub const OWNER_SID_VALUE: &str = "UserSid";
+
+/// Strict check of a textual SID ("S-1-5-21-…"): it ends up in a security descriptor.
+pub fn is_valid_sid(sid: &str) -> bool {
+    let mut parts = sid.split('-');
+    parts.next() == Some("S")
+        && sid.len() <= 184
+        && sid.split('-').count() >= 3
+        && parts.all(|p| !p.is_empty() && p.len() <= 10 && p.bytes().all(|b| b.is_ascii_digit()))
+}
 
 
 /// Shared control memory and "audio block available" event, created by the APO.
@@ -120,5 +135,17 @@ impl Control {
         for (cell, s) in slot.iter().zip(samples.iter_mut()) {
             *s = f32::from_bits(cell.load(Relaxed));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn sid_validation() {
+        assert!(super::is_valid_sid("S-1-5-21-1004336348-1177238915-682003330-1001"));
+        assert!(!super::is_valid_sid("S-1-5-21-1;(A;;GA;;;WD)"));
+        assert!(!super::is_valid_sid("WD"));
+        assert!(!super::is_valid_sid("S-1"));
+        assert!(!super::is_valid_sid("S-1-5-"));
     }
 }

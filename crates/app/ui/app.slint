@@ -97,6 +97,32 @@ component BackRow inherits Rectangle {
     }
 }
 
+// "MicGarde x.y.z is available" with its Install button, above the footer.
+component UpdateBar inherits Rectangle {
+    in property <string> version;
+    in property <bool> busy;
+    in property <string> error;
+    callback install();
+    height: Theme.row-h;
+    Rectangle { y: 0; height: Theme.line-w; background: Theme.line; }
+    HorizontalLayout {
+        padding-left: Theme.sp-24;
+        padding-right: Theme.sp-24;
+        spacing: Theme.sp-12;
+        if root.error == "": Body { text: @tr("MicGarde {} is available", root.version); horizontal-stretch: 1; overflow: elide; }
+        if root.error != "": Notice { kind: 1; text: @tr("Update failed: {}", root.error); horizontal-stretch: 1; }
+        Button {
+            y: (parent.height - self.height) / 2;
+            horizontal-stretch: 0;
+            text: root.busy ? @tr("Downloading…") : @tr("Install");
+            kind: 0;
+            shield: true;
+            enabled: !root.busy;
+            clicked => { root.install(); }
+        }
+    }
+}
+
 component Footer inherits Rectangle {
     height: Theme.foot-h;
     Rectangle { y: 0; height: Theme.line-w; background: Theme.line; }
@@ -116,7 +142,9 @@ export component MainWindow inherits Window {
     default-font-family: Theme.font-ui;
     default-font-size: Theme.fs-14;
     width: Theme.win-w;
-    height: Theme.win-h;
+    // Shorter than the design on a small screen (set from Rust); the content then scrolls.
+    in property <length> available-height: Theme.win-h;
+    height: min(Theme.win-h, root.available-height);
 
     in property <image> app-icon;
     in-out property <int> tab; // 0 Mic, 1 Settings, 2 Settings › Badge, 3 Engine
@@ -140,7 +168,8 @@ export component MainWindow inherits Window {
     in property <bool> clean-muted;
 
     // noise reduction / audio module:
-    // 0 not installed, 1 installing, 2 ready, 3 active, 4 other mic, 5 error, 6 outdated
+    // 0 not installed, 1 installing, 2 ready, 3 active, 4 other mic, 5 error, 6 outdated,
+    // 7 installed by another Windows account
     in property <bool> noise-on;
     in property <int> step; // 0…10 (6 → 60 dB in steps of 6, then Max)
     in property <int> module-state;
@@ -167,6 +196,10 @@ export component MainWindow inherits Window {
     in property <string> engine-error;
     in property <int> theme-choice; // 0 dark, 1 light, 2 system
     in property <int> language; // 0 French, 1 English
+    // newer release found by the update check ("" = none)
+    in property <string> update-version;
+    in property <bool> update-busy;
+    in property <string> update-error;
 
     callback toggle-mute();
     callback select-device(int);
@@ -190,6 +223,7 @@ export component MainWindow inherits Window {
     callback download-nvidia();
     callback set-theme(int);
     callback set-language(int);
+    callback install-update();
     callback minimize();
 
     property <bool> module-installed: module-state == 2 || module-state == 3;
@@ -253,244 +287,270 @@ export component MainWindow inherits Window {
         // ---------------- Mic tab
         if root.tab == 0: VerticalLayout {
             vertical-stretch: 1;
+            // Scrolls only when the window is shorter than the design (small screens).
+            Rectangle {
+                vertical-stretch: 1;
+                mic-view := Flickable {
+                    width: 100%;
+                    height: 100%;
+                    content-height: mic-content.preferred-height;
+                    mic-content := VerticalLayout {
+                        width: mic-view.width;
 
-            // State zone: the whole 156 px is clickable, except when the mic is not found.
-            hero := Rectangle {
-                height: Theme.hero-h;
-                hero-touch := TouchArea {
-                    enabled: root.mic-state != 2;
-                    mouse-cursor: root.mic-state != 2 ? pointer : default;
-                    clicked => { root.toggle-mute(); }
-                }
-                HorizontalLayout {
-                    padding-left: Theme.sp-24;
-                    padding-right: Theme.sp-24;
-                    spacing: Theme.sp-20;
-                    LampButton {
-                        y: (parent.height - self.height) / 2;
-                        state: root.mic-state;
-                        hovered: hero-touch.has-hover;
-                        down: hero-touch.pressed;
+                // State zone: the whole 156 px is clickable, except when the mic is not found.
+                hero := Rectangle {
+                    height: Theme.hero-h;
+                    hero-touch := TouchArea {
+                        enabled: root.mic-state != 2;
+                        mouse-cursor: root.mic-state != 2 ? pointer : default;
+                        clicked => { root.toggle-mute(); }
                     }
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: Theme.sp-8;
-                        Text {
-                            text: root.mic-state == 0 ? @tr("LIVE") : root.mic-state == 1 ? @tr("MUTED") : @tr("NOT FOUND");
-                            font-family: Theme.font-state;
-                            font-size: Theme.fs-state;
-                            font-weight: Theme.w-heavy;
-                            letter-spacing: 0.38px;
-                            color: root.mic-state == 0 ? Theme.live-ink : root.mic-state == 1 ? Theme.mute-ink : Theme.warn-ink;
-                            height: Theme.lh-state;
-                            vertical-alignment: center;
-                        }
-                        if root.mic-state == 2: Small { text: @tr("Plug the mic back in or pick another one"); wrap: word-wrap; }
-                        if root.mic-state != 2 && root.toggle-keys.length == 0: Small {
-                            text: root.mic-state == 0 ? @tr("Click to mute") : @tr("Click to unmute");
-                        }
-                        if root.mic-state != 2 && root.toggle-keys.length > 0: HorizontalLayout {
-                            spacing: Theme.sp-8;
-                            alignment: start;
-                            height: Theme.lh-20;
-                            Small { text: @tr("Click or"); }
-                            for key[i] in root.toggle-keys: HorizontalLayout {
-                                spacing: Theme.sp-4;
-                                if i > 0: Mono { text: "+"; }
-                                KeyCap { text: key; y: (parent.height - self.height) / 2; }
-                            }
-                            Small { text: root.mic-state == 0 ? @tr("to mute") : @tr("to unmute"); }
-                        }
-                    }
-                }
-                Rectangle { y: parent.height - self.height; height: Theme.line-w; background: Theme.line; }
-            }
-
-            VerticalLayout {
-                padding-left: Theme.sp-24;
-                padding-right: Theme.sp-24;
-                padding-top: Theme.sp-20;
-                Dropdown {
-                    label: @tr("Mic");
-                    value: root.device-label;
-                    items: root.devices;
-                    selected: root.device-index;
-                    enabled: root.devices.length > 0 || root.device-label != "";
-                    warn-tag: root.device-unplugged ? @tr("unplugged") : "";
-                    select(i) => { root.select-device(i); }
-                }
-            }
-
-            // meters: label 72 | meter | value 60
-            GridLayout {
-                padding-left: Theme.sp-24;
-                padding-right: Theme.sp-24;
-                padding-top: 18px;
-                spacing-vertical: Theme.sp-8;
-                Row {
-                    Small { text: @tr("Raw"); width: 72px; height: Theme.meter-h; }
-                    Meter { level: root.raw-level; off: root.raw-off; }
-                    Mono { text: root.raw-db; width: 60px; horizontal-alignment: right; height: Theme.meter-h; }
-                }
-                Row {
-                    Small { text: @tr("Clean"); width: 72px; height: Theme.meter-h; }
-                    Meter { level: root.clean-level; clean: true; off: root.clean-off; }
-                    Mono {
-                        text: root.clean-muted ? @tr("muted") : root.clean-db;
-                        width: 60px;
-                        horizontal-alignment: right;
-                        height: Theme.meter-h;
-                    }
-                }
-            }
-
-            // ---------------- noise reduction slot (6 module states)
-            VerticalLayout {
-                padding-left: Theme.sp-24;
-                padding-right: Theme.sp-24;
-                padding-top: Theme.sp-24;
-                Rectangle { height: Theme.line-w; background: Theme.line; }
-                Rectangle { height: Theme.sp-20; }
-
-                // A · not installed: onboarding replaces the section
-                if root.module-state == 0 && !root.onboarding-dismissed: Rectangle {
-                    border-radius: Theme.r-3;
-                    background: Theme.surface;
-                    VerticalLayout {
-                        padding: Theme.sp-20;
-                        SectionTitle { text: @tr("Turn on noise reduction"); rule: false; }
-                        Rectangle { height: Theme.sp-8; }
-                        Body {
-                            text: @tr("Discord, OBS and your games get your voice without the background noise. Only needed once.");
-                            color: Theme.text-2;
-                            wrap: word-wrap;
-                        }
-                        Rectangle { height: Theme.sp-16; }
-                        HorizontalLayout {
-                            spacing: Theme.sp-8;
-                            alignment: start;
-                            Button { text: @tr("Install"); kind: 0; shield: true; clicked => { root.install-module(); } }
-                            Button { text: @tr("Later"); kind: 2; clicked => { root.dismiss-onboarding(); } }
-                        }
-                        Rectangle { height: Theme.sp-12; }
-                        Small { text: @tr("Windows will ask for administrator permission."); color: Theme.text-3; wrap: word-wrap; }
-                    }
-                }
-                // A · not installed, invitation dismissed: compact section
-                if root.module-state == 0 && root.onboarding-dismissed: VerticalLayout {
-                    spacing: Theme.sp-12;
-                    SectionTitle { text: @tr("Noise reduction"); rule: false; }
-                    Small { text: @tr("Not installed on this PC."); color: Theme.text-3; }
                     HorizontalLayout {
-                        alignment: start;
-                        Button { text: @tr("Install"); kind: 1; shield: true; clicked => { root.install-module(); } }
-                    }
-                }
-                // B · installing
-                if root.module-state == 1: VerticalLayout {
-                    spacing: Theme.sp-12;
-                    SectionTitle { text: @tr("Installing…"); rule: false; }
-                    Progress { }
-                    Small { text: @tr("Accept the Windows prompt to continue."); wrap: word-wrap; }
-                }
-                // C, D, E, F, outdated: title row with the switch
-                if root.module-state >= 2: VerticalLayout {
-                vertical-stretch: 0;
-                    HorizontalLayout {
-                        min-height: 28px;
-                        SectionTitle { text: @tr("Noise reduction"); rule: false; horizontal-stretch: 1; y: (parent.height - self.height) / 2; }
-                        Switch {
+                        padding-left: Theme.sp-24;
+                        padding-right: Theme.sp-24;
+                        spacing: Theme.sp-20;
+                        LampButton {
                             y: (parent.height - self.height) / 2;
-                            on: root.noise-on && root.module-state != 5;
-                            enabled: root.module-installed;
-                            toggled(v) => { root.set-noise(v); }
+                            state: root.mic-state;
+                            hovered: hero-touch.has-hover;
+                            down: hero-touch.pressed;
                         }
-                    }
-                    // C · ready, D · active: strength fader and tech line
-                    if root.module-installed: VerticalLayout {
-                        Rectangle { height: Theme.sp-12; }
-                        HorizontalLayout {
-                            height: Theme.lh-20;
-                            Small { text: @tr("Strength"); horizontal-stretch: 1; }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: Theme.sp-8;
                             Text {
-                                text: root.step-label;
-                                font-family: Theme.font-mono;
-                                font-size: Theme.fs-14;
-                                font-weight: Theme.w-medium;
-                                color: Theme.text;
+                                text: root.mic-state == 0 ? @tr("LIVE") : root.mic-state == 1 ? @tr("MUTED") : @tr("NOT FOUND");
+                                font-family: Theme.font-state;
+                                font-size: Theme.fs-state;
+                                font-weight: Theme.w-heavy;
+                                letter-spacing: 0.38px;
+                                color: root.mic-state == 0 ? Theme.live-ink : root.mic-state == 1 ? Theme.mute-ink : Theme.warn-ink;
+                                height: Theme.lh-state;
                                 vertical-alignment: center;
                             }
-                        }
-                        Fader {
-                            step: root.step;
-                            enabled: root.noise-on;
-                            changed(s) => { root.set-step(s); }
-                            released => { root.step-released(); }
-                        }
-                        Ticks { labels: root.ticks; }
-                        Rectangle { height: 14px; }
-                        HorizontalLayout {
-                            spacing: Theme.sp-8;
-                            TechLine {
-                                text: root.tech-text;
-                                active: root.tech-kind == 2 || root.tech-kind == 3;
-                                horizontal-stretch: 1;
+                            if root.mic-state == 2: Small { text: @tr("Plug the mic back in or pick another one"); wrap: word-wrap; }
+                            if root.mic-state != 2 && root.toggle-keys.length == 0: Small {
+                                text: root.mic-state == 0 ? @tr("Click to mute") : @tr("Click to unmute");
                             }
-                            // entry to the engine sub-view
-                            Rectangle {
-                                horizontal-stretch: 0;
-                                width: engine-row.preferred-width;
-                                engine-row := HorizontalLayout {
+                            if root.mic-state != 2 && root.toggle-keys.length > 0: HorizontalLayout {
+                                spacing: Theme.sp-8;
+                                alignment: start;
+                                height: Theme.lh-20;
+                                Small { text: @tr("Click or"); }
+                                for key[i] in root.toggle-keys: HorizontalLayout {
                                     spacing: Theme.sp-4;
-                                    Small { text: root.engine == 1 ? "NVIDIA RTX" : "DeepFilterNet"; color: engine-link.has-hover ? Theme.text : Theme.text-2; }
-                                    Chevron { dir: 3; size: Theme.icon-small; color: engine-link.has-hover ? Theme.text : Theme.text-2; y: (parent.height - self.height) / 2; }
+                                    if i > 0: Mono { text: "+"; }
+                                    KeyCap { text: key; y: (parent.height - self.height) / 2; }
                                 }
-                                engine-link := TouchArea {
-                                    mouse-cursor: pointer;
-                                    clicked => {
-                                        root.engine-from = 0;
-                                        root.tab = 3;
+                                Small { text: root.mic-state == 0 ? @tr("to mute") : @tr("to unmute"); }
+                            }
+                        }
+                    }
+                    Rectangle { y: parent.height - self.height; height: Theme.line-w; background: Theme.line; }
+                }
+
+                VerticalLayout {
+                    padding-left: Theme.sp-24;
+                    padding-right: Theme.sp-24;
+                    padding-top: Theme.sp-20;
+                    Dropdown {
+                        label: @tr("Mic");
+                        value: root.device-label;
+                        items: root.devices;
+                        selected: root.device-index;
+                        enabled: root.devices.length > 0 || root.device-label != "";
+                        warn-tag: root.device-unplugged ? @tr("unplugged") : "";
+                        select(i) => { root.select-device(i); }
+                    }
+                }
+
+                // meters: label 72 | meter | value 60
+                GridLayout {
+                    padding-left: Theme.sp-24;
+                    padding-right: Theme.sp-24;
+                    padding-top: 18px;
+                    spacing-vertical: Theme.sp-8;
+                    Row {
+                        Small { text: @tr("Raw"); width: 72px; height: Theme.meter-h; }
+                        Meter { level: root.raw-level; off: root.raw-off; }
+                        Mono { text: root.raw-db; width: 60px; horizontal-alignment: right; height: Theme.meter-h; }
+                    }
+                    Row {
+                        Small { text: @tr("Clean"); width: 72px; height: Theme.meter-h; }
+                        Meter { level: root.clean-level; clean: true; off: root.clean-off; }
+                        Mono {
+                            text: root.clean-muted ? @tr("muted") : root.clean-db;
+                            width: 60px;
+                            horizontal-alignment: right;
+                            height: Theme.meter-h;
+                        }
+                    }
+                }
+
+                // ---------------- noise reduction slot (6 module states)
+                VerticalLayout {
+                    padding-left: Theme.sp-24;
+                    padding-right: Theme.sp-24;
+                    padding-top: Theme.sp-24;
+                    Rectangle { height: Theme.line-w; background: Theme.line; }
+                    Rectangle { height: Theme.sp-20; }
+
+                    // A · not installed: onboarding replaces the section
+                    if root.module-state == 0 && !root.onboarding-dismissed: Rectangle {
+                        border-radius: Theme.r-3;
+                        background: Theme.surface;
+                        VerticalLayout {
+                            padding: Theme.sp-20;
+                            SectionTitle { text: @tr("Turn on noise reduction"); rule: false; }
+                            Rectangle { height: Theme.sp-8; }
+                            Body {
+                                text: @tr("Discord, OBS and your games get your voice without the background noise. Only needed once.");
+                                color: Theme.text-2;
+                                wrap: word-wrap;
+                            }
+                            Rectangle { height: Theme.sp-16; }
+                            HorizontalLayout {
+                                spacing: Theme.sp-8;
+                                alignment: start;
+                                Button { text: @tr("Install"); kind: 0; shield: true; clicked => { root.install-module(); } }
+                                Button { text: @tr("Later"); kind: 2; clicked => { root.dismiss-onboarding(); } }
+                            }
+                            Rectangle { height: Theme.sp-12; }
+                            Small { text: @tr("Windows will ask for administrator permission."); color: Theme.text-3; wrap: word-wrap; }
+                        }
+                    }
+                    // A · not installed, invitation dismissed: compact section
+                    if root.module-state == 0 && root.onboarding-dismissed: VerticalLayout {
+                        spacing: Theme.sp-12;
+                        SectionTitle { text: @tr("Noise reduction"); rule: false; }
+                        Small { text: @tr("Not installed on this PC."); color: Theme.text-3; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { text: @tr("Install"); kind: 1; shield: true; clicked => { root.install-module(); } }
+                        }
+                    }
+                    // B · installing
+                    if root.module-state == 1: VerticalLayout {
+                        spacing: Theme.sp-12;
+                        SectionTitle { text: @tr("Installing…"); rule: false; }
+                        Progress { }
+                        Small { text: @tr("Accept the Windows prompt to continue."); wrap: word-wrap; }
+                    }
+                    // C, D, E, F, outdated: title row with the switch
+                    if root.module-state >= 2: VerticalLayout {
+                    vertical-stretch: 0;
+                        HorizontalLayout {
+                            min-height: 28px;
+                            SectionTitle { text: @tr("Noise reduction"); rule: false; horizontal-stretch: 1; y: (parent.height - self.height) / 2; }
+                            Switch {
+                                y: (parent.height - self.height) / 2;
+                                on: root.noise-on && root.module-state != 5;
+                                enabled: root.module-installed;
+                                toggled(v) => { root.set-noise(v); }
+                            }
+                        }
+                        // C · ready, D · active: strength fader and tech line
+                        if root.module-installed: VerticalLayout {
+                            Rectangle { height: Theme.sp-12; }
+                            HorizontalLayout {
+                                height: Theme.lh-20;
+                                Small { text: @tr("Strength"); horizontal-stretch: 1; }
+                                Text {
+                                    text: root.step-label;
+                                    font-family: Theme.font-mono;
+                                    font-size: Theme.fs-14;
+                                    font-weight: Theme.w-medium;
+                                    color: Theme.text;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Fader {
+                                step: root.step;
+                                enabled: root.noise-on;
+                                changed(s) => { root.set-step(s); }
+                                released => { root.step-released(); }
+                            }
+                            Ticks { labels: root.ticks; }
+                            Rectangle { height: 14px; }
+                            HorizontalLayout {
+                                spacing: Theme.sp-8;
+                                TechLine {
+                                    text: root.tech-text;
+                                    active: root.tech-kind == 2 || root.tech-kind == 3;
+                                    horizontal-stretch: 1;
+                                }
+                                // entry to the engine sub-view
+                                Rectangle {
+                                    horizontal-stretch: 0;
+                                    width: engine-row.preferred-width;
+                                    engine-row := HorizontalLayout {
+                                        spacing: Theme.sp-4;
+                                        Small { text: root.engine == 1 ? "NVIDIA RTX" : "DeepFilterNet"; color: engine-link.has-hover ? Theme.text : Theme.text-2; }
+                                        Chevron { dir: 3; size: Theme.icon-small; color: engine-link.has-hover ? Theme.text : Theme.text-2; y: (parent.height - self.height) / 2; }
+                                    }
+                                    engine-link := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.engine-from = 0;
+                                            root.tab = 3;
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    // E · on another mic, outdated module
-                    if root.module-state == 4 || root.module-state == 6: VerticalLayout {
-                        padding-top: Theme.sp-12;
-                        spacing: Theme.sp-12;
-                        Notice {
-                            text: root.module-state == 4 ? @tr("Installed on “{}”, not on this mic.", root.module-detail)
-                                : @tr("A new version of the audio module is available.");
+                        // E · on another mic, outdated module
+                        if root.module-state == 4 || root.module-state == 6 || root.module-state == 7: VerticalLayout {
+                            padding-top: Theme.sp-12;
+                            spacing: Theme.sp-12;
+                            Notice {
+                                text: root.module-state == 4 ? @tr("Installed on “{}”, not on this mic.", root.module-detail)
+                                    : root.module-state == 7 ? @tr("Installed by another Windows account.")
+                                    : @tr("A new version of the audio module is available.");
+                            }
+                            HorizontalLayout {
+                                padding-left: Theme.sp-24;
+                                alignment: start;
+                                Button {
+                                    text: root.module-state == 4 ? @tr("Move to this mic") : root.module-state == 7 ? @tr("Use it with this account") : @tr("Update");
+                                    kind: 1;
+                                    shield: true;
+                                    clicked => { root.install-module(); }
+                                }
+                            }
                         }
-                        HorizontalLayout {
-                            padding-left: Theme.sp-24;
-                            alignment: start;
-                            Button {
-                                text: root.module-state == 4 ? @tr("Move to this mic") : @tr("Update");
-                                kind: 1;
-                                shield: true;
-                                clicked => { root.install-module(); }
+                        // F · error
+                        if root.module-state == 5: VerticalLayout {
+                            padding-top: Theme.sp-12;
+                            spacing: Theme.sp-12;
+                            Notice { kind: 1; text: @tr("Installation failed: {}", root.module-detail); }
+                            HorizontalLayout {
+                                padding-left: Theme.sp-24;
+                                spacing: Theme.sp-8;
+                                alignment: start;
+                                Button { text: @tr("Retry"); kind: 1; clicked => { root.install-module(); } }
+                                Button { text: @tr("Details"); kind: 2; clicked => { root.open-log(); } }
                             }
                         }
                     }
-                    // F · error
-                    if root.module-state == 5: VerticalLayout {
-                        padding-top: Theme.sp-12;
-                        spacing: Theme.sp-12;
-                        Notice { kind: 1; text: @tr("Installation failed: {}", root.module-detail); }
-                        HorizontalLayout {
-                            padding-left: Theme.sp-24;
-                            spacing: Theme.sp-8;
-                            alignment: start;
-                            Button { text: @tr("Retry"); kind: 1; clicked => { root.install-module(); } }
-                            Button { text: @tr("Details"); kind: 2; clicked => { root.open-log(); } }
-                        }
+                }
                     }
                 }
+                if mic-view.content-height > mic-view.height: Rectangle {
+                    x: parent.width - Theme.sp-4;
+                    y: -mic-view.content-y * mic-view.height / mic-view.content-height;
+                    width: 2px;
+                    height: mic-view.height * mic-view.height / mic-view.content-height;
+                    border-radius: Theme.r-1;
+                    background: Theme.line-strong;
+                }
             }
-            Rectangle { vertical-stretch: 1; }
 
+            if root.update-version != "": UpdateBar {
+                version: root.update-version;
+                busy: root.update-busy;
+                error: root.update-error;
+                install => { root.install-update(); }
+            }
             // footer: module state and version
             Footer {
                 HorizontalLayout {
@@ -508,6 +568,7 @@ export component MainWindow inherits Window {
                             : root.module-state == 4 ? @tr("Module on another mic")
                             : root.module-state == 5 ? @tr("Module: error")
                             : root.module-state == 6 ? @tr("Module update available")
+                            : root.module-state == 7 ? @tr("Module used by another account")
                             : @tr("Noise reduction not installed");
                         font-family: Theme.font-ui;
                     }
@@ -604,6 +665,12 @@ export component MainWindow inherits Window {
                 border-radius: Theme.r-1;
                 background: Theme.line-strong;
             }
+            }
+            if root.update-version != "": UpdateBar {
+                version: root.update-version;
+                busy: root.update-busy;
+                error: root.update-error;
+                install => { root.install-update(); }
             }
             Footer {
                 HorizontalLayout {

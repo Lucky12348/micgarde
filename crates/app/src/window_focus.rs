@@ -15,9 +15,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_RESTORE, SW_SHOW,
 };
 
-/// Places the window in the bottom-right corner of the primary screen's work area (above the
-/// taskbar, next to the notification icon). Called before the first show, so the window never appears elsewhere first.
-pub fn place_bottom_right(window: &slint::Window, logical_width: f32, logical_height: f32) {
+/// Primary screen's work area (above the taskbar) and the window scale factor.
+fn work_area() -> Option<(windows::Win32::Foundation::RECT, f32)> {
     use windows::Win32::Foundation::RECT;
     use windows::Win32::UI::HiDpi::GetDpiForSystem;
     use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
@@ -27,14 +26,24 @@ pub fn place_bottom_right(window: &slint::Window, logical_width: f32, logical_he
         let ok = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut RECT as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok();
         (ok, GetDpiForSystem())
     };
-    if !ok {
-        return;
-    }
     // Same scale as the window (SLINT_SCALE_FACTOR overrides the system DPI, as in Slint).
     let scale = std::env::var("SLINT_SCALE_FACTOR").ok().and_then(|s| s.parse::<f32>().ok()).unwrap_or(dpi as f32 / 96.0);
+    ok.then_some((area, scale))
+}
+
+/// Height (logical pixels) available on the primary screen above the taskbar.
+pub fn available_height() -> Option<f32> {
+    work_area().map(|(area, scale)| (area.bottom - area.top) as f32 / scale)
+}
+
+/// Places the window in the bottom-right corner of the primary screen's work area (above the
+/// taskbar, next to the notification icon). Called before the first show, so the window never
+/// appears elsewhere first.
+pub fn place_bottom_right(window: &slint::Window, logical_width: f32, logical_height: f32) {
+    let Some((area, scale)) = work_area() else { return };
     let width = (logical_width * scale).round() as i32;
     let height = (logical_height * scale).round() as i32;
-    window.set_position(slint::PhysicalPosition::new(area.right - width, area.bottom - height));
+    window.set_position(slint::PhysicalPosition::new(area.right - width, (area.bottom - height).max(area.top)));
 }
 
 fn hwnd_of(window: &slint::Window) -> Option<HWND> {

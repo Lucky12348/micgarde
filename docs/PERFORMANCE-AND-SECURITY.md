@@ -84,6 +84,8 @@ remains the best documented choice on the CPU.
 |---|---|
 | The module wrote a log into `C:\ProgramData\MicGarde`, a folder writable by the audio service: a symbolic link placed there could have redirected a write made with the service account | The module no longer writes any file (Windows debug channel only) |
 | Shared memory readable by low integrity processes (sandboxed browser tabs): possible access to the mic audio | Medium integrity label forbidding reads and writes from lower levels |
+| Shared memory open to every interactively logged-on user: on a PC with several sessions open at once, another account could listen to the mic or drive the module | Since module protocol 4, only the Windows account that installed the module (its SID, stored at install time) can open it, besides SYSTEM, the audio service and administrators. Another account sees "Installed by another Windows account" and can take it over by reinstalling |
+| NVIDIA DLL loaded without checking it | `NVAudioEffects.dll` is loaded only if its Authenticode signature is valid and issued to NVIDIA Corporation; the Program Files folder (administrators only) is searched before the `NVAFX_SDK_DIR` variable |
 | Setting values and audio returned by the app read by `audiodg` without checks | Strength clamped (0–100 dB, 0–100 %), invalid values replaced; returned audio clamped to [−1, 1], NaN/infinity replaced by silence |
 | Mic identifier used to build a registry path written as administrator | Strict validation: a `{8-4-4-4-12}` GUID only |
 | `powershell` resolved through PATH in the administrator command | Full system path |
@@ -91,15 +93,15 @@ remains the best documented choice on the CPU.
 | Every module entry point is protected against panics | (design) a module error does not bring `audiodg` down |
 
 ### Residual risks (known)
-- **PC shared by several sessions open at the same time**: the shared memory is accessible
-  to interactively logged-on users; another user logged on at the same time could read the
-  mic audio going through the module. No consequence on a personal PC.
 - **Unsigned executable**: SmartScreen may warn on first run. For the administrator command
   (module install), keeping `MicGarde.exe` in a protected folder (e.g.
   `C:\Program Files\MicGarde`) prevents another program of the same user from replacing it
   or dropping a DLL next to it.
-- **NVIDIA package**: loaded from the folder given by `NVAFX_SDK_DIR` (set by the NVIDIA
-  installer). The DLL signature is not yet verified before loading.
+- **NVIDIA package dependencies**: only the main NVIDIA DLL's signature is checked; the CUDA
+  and TensorRT libraries it loads come from the same NVIDIA folder.
+- **Updates**: the installer is checked against the `SHA256SUMS.txt` of the same GitHub
+  release, over HTTPS. This catches a corrupted or tampered download, not a compromised
+  GitHub account; signing the installer would close that gap.
 
 ## Bugs fixed during the review
 - Inconsistent strength when switching engines: the same step meant 30 dB for DeepFilterNet

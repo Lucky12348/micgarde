@@ -1,10 +1,10 @@
 ; MicGarde installer (Inno Setup 6), built by build.ps1:
-;   ISCC.exe /DAppVersion=0.2.0 installer\MicGarde.iss
+;   ISCC.exe /DAppVersion=0.3.0 installer\MicGarde.iss
 ; Produces dist\MicGarde-Setup-<version>.exe
 
 #define AppName "MicGarde"
 #ifndef AppVersion
-  #define AppVersion "0.2.0"
+  #define AppVersion "0.3.0"
 #endif
 #define AppExe "MicGarde.exe"
 #define AppUrl "https://github.com/Lucky12348/micgarde"
@@ -63,6 +63,8 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; Silent install = update started from the app: restart MicGarde (as the user, not elevated).
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [UninstallRun]
 ; Removes the audio module (if installed) and the start-with-Windows entry.

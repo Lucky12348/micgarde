@@ -344,3 +344,21 @@ msgstr "Appuie sur une touche…"
 
 msgid "Disabled"
 msgstr "Désactivé"
+
+msgid "MicGarde {} is available"
+msgstr "MicGarde {} est disponible"
+
+msgid "Update failed: {}"
+msgstr "Échec de la mise à jour : {}"
+
+msgid "Downloading…"
+msgstr "Téléchargement…"
+
+msgid "Installed by another Windows account."
+msgstr "Installée par un autre compte Windows."
+
+msgid "Use it with this account"
+msgstr "L'utiliser avec ce compte"
+
+msgid "Module used by another account"
+msgstr "Module utilisé par un autre compte"
