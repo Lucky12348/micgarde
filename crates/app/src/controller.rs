@@ -188,6 +188,8 @@ pub struct Controller {
     /// Last time an app was using the mic (module active): the NVIDIA engine is
     /// released after ENGINE_IDLE without use, to give back its ~350 MB of memory.
     last_stream: Option<std::time::Instant>,
+    /// The window was already placed this session (later shows keep where the user moved it).
+    placed: bool,
     tick: Timer,
     meter_timer: Timer,
     ptt_timer: Timer,
@@ -226,6 +228,7 @@ impl Controller {
             external: None,
             nvidia_gpu: afx::nvidia_gpu_present(),
             last_stream: None,
+            placed: false,
             tick: Timer::default(),
             meter_timer: Timer::default(),
             ptt_timer: Timer::default(),
@@ -701,6 +704,11 @@ impl Controller {
 
     fn show_window(&mut self) {
         if let Some(ui) = self.ui.upgrade() {
+            // First appearance of the session: bottom-left corner, above the taskbar.
+            if !self.placed {
+                self.placed = true;
+                crate::window_focus::place_bottom_left(ui.window(), ui.global::<Theme>().get_win_h());
+            }
             let _ = ui.show();
             // show() does nothing on a window that is visible but behind others: bring it
             // to the foreground explicitly (also after creation, on the next turn).

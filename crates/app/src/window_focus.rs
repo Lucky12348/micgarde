@@ -15,6 +15,27 @@ use windows::Win32::UI::WindowsAndMessaging::{
     HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_SHOWWINDOW, SW_RESTORE, SW_SHOW,
 };
 
+/// Places the window in the bottom-left corner of the primary screen's work area (above the
+/// taskbar). Called before the first show, so the window never appears elsewhere first.
+pub fn place_bottom_left(window: &slint::Window, logical_height: f32) {
+    use windows::Win32::Foundation::RECT;
+    use windows::Win32::UI::HiDpi::GetDpiForSystem;
+    use windows::Win32::UI::WindowsAndMessaging::{SystemParametersInfoW, SPI_GETWORKAREA, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS};
+    let mut area = RECT::default();
+    // SAFETY: reads the primary work area and the system DPI into local values.
+    let (ok, dpi) = unsafe {
+        let ok = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut area as *mut RECT as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0)).is_ok();
+        (ok, GetDpiForSystem())
+    };
+    if !ok {
+        return;
+    }
+    // Same scale as the window (SLINT_SCALE_FACTOR overrides the system DPI, as in Slint).
+    let scale = std::env::var("SLINT_SCALE_FACTOR").ok().and_then(|s| s.parse::<f32>().ok()).unwrap_or(dpi as f32 / 96.0);
+    let height = (logical_height * scale).round() as i32;
+    window.set_position(slint::PhysicalPosition::new(area.left, area.bottom - height));
+}
+
 fn hwnd_of(window: &slint::Window) -> Option<HWND> {
     let handle = window.window_handle();
     let raw = handle.window_handle().ok()?.as_raw();
