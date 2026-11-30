@@ -1,4 +1,4 @@
-//! Icône de la zone de notification et son menu rapide.
+//! Notification area icon and its quick menu.
 
 use tray_icon::menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem};
 use tray_icon::{Icon, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
@@ -19,24 +19,24 @@ pub struct Tray {
 }
 
 fn make_icon(state: MicState) -> Icon {
-    Icon::from_rgba(icon::render(32, state), 32, 32).expect("icône valide")
+    Icon::from_rgba(icon::render(32, state), 32, 32).expect("valid icon")
 }
 
 impl Tray {
-    /// `on_click` : clic gauche (bascule le micro) ; `on_menu` : entrée choisie. Appelés depuis
-    /// n'importe quel thread : ils doivent seulement poster vers le thread UI.
+    /// `on_click`: left click (toggles the mic); `on_menu`: chosen entry. Called from
+    /// any thread: they must only post to the UI thread.
     pub fn new(on_click: fn(), on_menu: fn(&str)) -> Result<Tray, String> {
-        let open = MenuItem::with_id(MENU_OPEN, "Ouvrir MicGarde", true, None);
-        let toggle = MenuItem::with_id(MENU_TOGGLE, "Couper le micro", true, None);
-        let noise = CheckMenuItem::with_id(MENU_NOISE, "Réduction de bruit", true, true, None);
-        let quit = MenuItem::with_id(MENU_QUIT, "Quitter", true, None);
+        let open = MenuItem::with_id(MENU_OPEN, "Open MicGarde", true, None);
+        let toggle = MenuItem::with_id(MENU_TOGGLE, "Mute mic", true, None);
+        let noise = CheckMenuItem::with_id(MENU_NOISE, "Noise reduction", true, true, None);
+        let quit = MenuItem::with_id(MENU_QUIT, "Quit", true, None);
         let menu = Menu::new();
         menu.append_items(&[&open, &PredefinedMenuItem::separator(), &toggle, &noise, &PredefinedMenuItem::separator(), &quit])
             .map_err(|e| e.to_string())?;
 
         TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                on_click(); // un double-clic envoie deux clics simples : pas d'action dédiée
+                on_click(); // a double click sends two single clicks first: no dedicated action
             }
         }));
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| on_menu(event.id.0.as_str()))));
@@ -52,7 +52,7 @@ impl Tray {
         Ok(Tray { icon, toggle, noise, icons, state: None })
     }
 
-    /// `key` : raccourci affiché à droite de l'entrée « Couper / Réactiver » (vide si aucun).
+    /// `key`: shortcut shown on the right of the "Mute / Unmute" entry (empty if none).
     pub fn update(&mut self, state: MicState, tooltip: &str, noise_on: bool, key: &str) {
         if self.state != Some(state) {
             let index = match state {
@@ -64,8 +64,8 @@ impl Tray {
             self.toggle.set_enabled(state != MicState::Missing);
             self.state = Some(state);
         }
-        let action = if state == MicState::Muted { "Réactiver le micro" } else { "Couper le micro" };
-        // Une tabulation aligne le raccourci à droite dans les menus Windows.
+        let action = if state == MicState::Muted { "Unmute mic" } else { "Mute mic" };
+        // A tab right-aligns the shortcut in Windows menus.
         self.toggle.set_text(if key.is_empty() { action.to_string() } else { format!("{action}\t{key}") });
         let _ = self.icon.set_tooltip(Some(tooltip));
         self.noise.set_checked(noise_on);

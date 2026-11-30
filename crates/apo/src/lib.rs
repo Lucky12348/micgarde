@@ -1,8 +1,8 @@
-//! APO de capture MicGarde, chargé par audiodg.exe sur le micro.
+//! MicGarde capture APO, loaded by audiodg.exe on the microphone.
 //!
-//! Le moteur audio de Windows crée les APO par **agrégation COM** : l'objet doit déléguer son
-//! IUnknown à l'objet extérieur. windows-rs ne gère pas l'agrégation, d'où l'objet COM écrit à
-//! la main dans `object.rs`. La logique audio est dans `processor.rs`.
+//! The Windows audio engine creates APOs through **COM aggregation**: the object must delegate its
+//! IUnknown to the outer object. windows-rs does not support aggregation, hence the hand-written
+//! COM object in `object.rs`. The audio logic lives in `processor.rs`.
 
 #![allow(non_snake_case)]
 
@@ -22,12 +22,12 @@ use windows_core::{IUnknown, Result};
 
 pub(crate) const CLSID: GUID = GUID::from_u128(APO_CLSID);
 
-/// Diagnostic via le canal de débogage Windows (visible avec DebugView), sans aucun fichier :
-/// un journal écrit par audiodg (compte système) dans un dossier modifiable par l'utilisateur
-/// permettrait de détourner l'écriture par lien symbolique.
+/// Diagnostics through the Windows debug channel (visible with DebugView), with no file at all:
+/// a log written by audiodg (system account) into a user-writable folder could be
+/// redirected through a symbolic link.
 pub(crate) fn log(message: &str) {
     let line: Vec<u16> = format!("MicGarde APO [pid {}] {message}\n", std::process::id()).encode_utf16().chain(Some(0)).collect();
-    // SAFETY: chaîne UTF-16 terminée par zéro, valide pendant l'appel.
+    // SAFETY: zero-terminated UTF-16 string, valid during the call.
     unsafe { windows::Win32::System::Diagnostics::Debug::OutputDebugStringW(windows::core::PCWSTR(line.as_ptr())) }
 }
 
@@ -37,7 +37,7 @@ struct Factory;
 impl IClassFactory_Impl for Factory_Impl {
     fn CreateInstance(&self, outer: Ref<IUnknown>, iid: *const GUID, object: *mut *mut c_void) -> Result<()> {
         let outer_raw = outer.as_ref().map_or(std::ptr::null_mut(), |o| o.as_raw());
-        // SAFETY: iid/object fournis par COM ; outer_raw est soit nul soit un IUnknown vivant.
+        // SAFETY: iid/object supplied by COM; outer_raw is either null or a live IUnknown.
         unsafe { object::create(outer_raw, iid, object).ok() }
     }
 
@@ -46,7 +46,7 @@ impl IClassFactory_Impl for Factory_Impl {
     }
 }
 
-/// Point d'entrée COM : fournit la fabrique de l'APO.
+/// COM entry point: provides the APO class factory.
 #[no_mangle]
 pub unsafe extern "system" fn DllGetClassObject(clsid: *const GUID, iid: *const GUID, object: *mut *mut c_void) -> HRESULT {
     if clsid.is_null() || iid.is_null() || object.is_null() {
@@ -60,7 +60,7 @@ pub unsafe extern "system" fn DllGetClassObject(clsid: *const GUID, iid: *const 
     factory.query(iid, object)
 }
 
-/// Le moteur audio garde la DLL chargée tant qu'il l'utilise ; on ne demande jamais le déchargement.
+/// The audio engine keeps the DLL loaded while it uses it; we never ask to be unloaded.
 #[no_mangle]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     S_FALSE

@@ -1,9 +1,9 @@
-//! Installation / désinstallation de l'APO sur un micro (droits administrateur requis).
+//! Installs / uninstalls the APO on a mic (administrator rights required).
 //!
-//! Étapes : copie de la DLL dans Program Files, enregistrement COM + APO, branchement sur le
-//! micro via la clé `FxProperties` de l'endpoint, redémarrage du service audio.
-//! La clé de l'endpoint n'est modifiable que par les services audio : on l'ouvre avec les
-//! privilèges de sauvegarde/restauration (comme Equalizer APO) sans toucher à ses permissions.
+//! Steps: copy the DLL into Program Files, COM + APO registration, hook it onto the
+//! mic through the endpoint's `FxProperties` key, restart the audio service.
+//! The endpoint key is only writable by the audio services: we open it with the
+//! backup/restore privileges (like Equalizer APO) without touching its permissions.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,15 +22,15 @@ const INSTALL_DIR: &str = r"C:\Program Files\MicGarde";
 const DLL_NAME: &str = "micgarde_apo.dll";
 const CAPTURE_ROOT: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture";
 const STATE_KEY: &str = r"SOFTWARE\MicGarde";
-/// PKEY_FX_StreamEffectClsid : APO appliqué au flux (SFX) du micro.
+/// PKEY_FX_StreamEffectClsid: APO applied to the mic's stream (SFX).
 const PKEY_FX_STREAM: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5";
-/// PKEY_CompositeFX_StreamEffectClsid (Windows 8.1+) : liste de SFX.
+/// PKEY_CompositeFX_StreamEffectClsid (Windows 8.1+): list of SFX.
 const PKEY_FX_STREAM_COMPOSITE: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},13";
-/// PKEY_SFX_ProcessingModes_Supported_For_Streaming : modes de traitement pris en charge par le SFX.
+/// PKEY_SFX_ProcessingModes_Supported_For_Streaming: processing modes supported by the SFX.
 const PKEY_SFX_MODES: &str = "{d3993a3f-99c2-4402-b5ec-a92a0367664b},5";
 /// AUDIO_SIGNALPROCESSINGMODE_DEFAULT
 const MODE_DEFAULT: &str = "{C18E2F7E-933D-4965-B7D1-1EEF228D2AF3}";
-/// Valeurs écrites dans FxProperties (et retirées à la désinstallation).
+/// Values written to FxProperties (and removed on uninstall).
 const FX_VALUES: [&str; 3] = [PKEY_FX_STREAM, PKEY_FX_STREAM_COMPOSITE, PKEY_SFX_MODES];
 
 pub type Res<T> = Result<T, String>;
@@ -39,11 +39,11 @@ fn win(e: WIN32_ERROR, what: &str) -> Res<()> {
     if e.is_ok() { Ok(()) } else { Err(format!("{what} : {}", windows::core::Error::from(e.to_hresult()).message())) }
 }
 
-/// Clé de registre fermée automatiquement.
+/// Registry key closed automatically.
 struct Key(HKEY);
 impl Drop for Key {
     fn drop(&mut self) {
-        // SAFETY: handle ouvert par RegCreateKeyExW, fermé une seule fois.
+        // SAFETY: handle opened by RegCreateKeyExW, closed exactly once.
         unsafe { let _ = RegCloseKey(self.0); }
     }
 }
@@ -51,11 +51,11 @@ impl Drop for Key {
 fn create_key(root: HKEY, path: &str, backup: bool) -> Res<Key> {
     let mut key = HKEY::default();
     let options = if backup { REG_OPTION_BACKUP_RESTORE } else { REG_OPTION_NON_VOLATILE };
-    // SAFETY: chaîne et pointeur de sortie valides pendant l'appel.
+    // SAFETY: string and output pointer valid during the call.
     let e = unsafe {
         RegCreateKeyExW(root, &HSTRING::from(path), None, PCWSTR::null(), options, KEY_ALL_ACCESS, None, &mut key, None)
     };
-    win(e, &format!("Création de la clé {path}"))?;
+    win(e, &format!("Creating key {path}"))?;
     Ok(Key(key))
 }
 
@@ -63,9 +63,9 @@ fn set_string(key: &Key, name: Option<&str>, value: &str) -> Res<()> {
     let data: Vec<u16> = value.encode_utf16().chain(Some(0)).collect();
     let bytes = unsafe { std::slice::from_raw_parts(data.as_ptr() as *const u8, data.len() * 2) };
     let name = name.map(HSTRING::from);
-    // SAFETY: tampons valides pendant l'appel.
+    // SAFETY: buffers valid during the call.
     let e = unsafe { RegSetValueExW(key.0, name.as_ref().map_or(PCWSTR::null(), |n| PCWSTR(n.as_ptr())), None, REG_SZ, Some(bytes)) };
-    win(e, "Écriture registre")
+    win(e, "Registry write")
 }
 
 fn set_multi_string(key: &Key, name: &str, values: &[&str]) -> Res<()> {
@@ -76,25 +76,25 @@ fn set_multi_string(key: &Key, name: &str, values: &[&str]) -> Res<()> {
     }
     data.push(0);
     let bytes = unsafe { std::slice::from_raw_parts(data.as_ptr() as *const u8, data.len() * 2) };
-    // SAFETY: tampons valides pendant l'appel.
+    // SAFETY: buffers valid during the call.
     let e = unsafe { RegSetValueExW(key.0, &HSTRING::from(name), None, REG_MULTI_SZ, Some(bytes)) };
-    win(e, "Écriture registre")
+    win(e, "Registry write")
 }
 
 fn set_dword(key: &Key, name: &str, value: u32) -> Res<()> {
-    // SAFETY: tampon local valide pendant l'appel.
+    // SAFETY: local buffer valid during the call.
     let e = unsafe { RegSetValueExW(key.0, &HSTRING::from(name), None, REG_DWORD, Some(&value.to_le_bytes())) };
-    win(e, "Écriture registre")
+    win(e, "Registry write")
 }
 
 fn delete_tree(root: HKEY, path: &str) -> Res<()> {
-    // SAFETY: chaîne valide pendant l'appel.
+    // SAFETY: string valid during the call.
     let e = unsafe { RegDeleteTreeW(root, &HSTRING::from(path)) };
-    if e == ERROR_FILE_NOT_FOUND { Ok(()) } else { win(e, &format!("Suppression de {path}")) }
+    if e == ERROR_FILE_NOT_FOUND { Ok(()) } else { win(e, &format!("Deleting {path}")) }
 }
 
 fn enable_backup_restore_privileges() -> Res<()> {
-    // SAFETY: jeton du processus courant, structures locales, handle fermé en fin de fonction.
+    // SAFETY: current process token, local structures, handle closed at the end of the function.
     unsafe {
         let mut token = HANDLE::default();
         OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES | TOKEN_QUERY, &mut token).map_err(|e| e.message())?;
@@ -102,18 +102,18 @@ fn enable_backup_restore_privileges() -> Res<()> {
             let mut luid = LUID::default();
             LookupPrivilegeValueW(PCWSTR::null(), name, &mut luid).map_err(|e| e.message())?;
             let tp = TOKEN_PRIVILEGES { PrivilegeCount: 1, Privileges: [LUID_AND_ATTRIBUTES { Luid: luid, Attributes: SE_PRIVILEGE_ENABLED }] };
-            AdjustTokenPrivileges(token, false, Some(&tp), 0, None, None).map_err(|e| format!("Privilège refusé (lancer en administrateur) : {}", e.message()))?;
+            AdjustTokenPrivileges(token, false, Some(&tp), 0, None, None).map_err(|e| format!("Privilege denied (run as administrator): {}", e.message()))?;
         }
         let _ = CloseHandle(token);
     }
     Ok(())
 }
 
-/// `{0.0.1.00000000}.{guid}` → `{guid}` (nom de la clé registre de l'endpoint).
-/// Validation stricte : la clé sert à construire un chemin de registre écrit en administrateur,
-/// elle doit être un GUID `{8-4-4-4-12}` et rien d'autre.
+/// `{0.0.1.00000000}.{guid}` → `{guid}` (name of the endpoint's registry key).
+/// Strict validation: the key is used to build a registry path written as administrator,
+/// it must be a `{8-4-4-4-12}` GUID and nothing else.
 pub fn endpoint_key(device_id: &str) -> Res<String> {
-    let invalid = || format!("Identifiant de micro invalide : {device_id}");
+    let invalid = || format!("Invalid mic identifier: {device_id}");
     let (_, guid) = device_id.rsplit_once('.').ok_or_else(invalid)?;
     let inner = guid.strip_prefix('{').and_then(|g| g.strip_suffix('}')).ok_or_else(invalid)?;
     let groups: Vec<&str> = inner.split('-').collect();
@@ -125,10 +125,10 @@ pub fn endpoint_key(device_id: &str) -> Res<String> {
     }
 }
 
-/// AudioEndpointBuilder garde en mémoire la configuration des effets de chaque endpoint :
-/// il faut le redémarrer (avec Audiosrv qui en dépend) pour qu'il relise FxProperties.
+/// AudioEndpointBuilder caches each endpoint's effect configuration:
+/// it must be restarted (along with Audiosrv, which depends on it) to reread FxProperties.
 fn restart_audio_service() -> Res<()> {
-    // Chemin complet : en administrateur, ne jamais résoudre un exécutable via le PATH.
+    // Full path: as administrator, never resolve an executable through PATH.
     let system_root = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".into());
     let powershell = format!(r"{system_root}\System32\WindowsPowerShell\v1.0\powershell.exe");
     let status = Command::new(powershell)
@@ -140,24 +140,24 @@ fn restart_audio_service() -> Res<()> {
         ])
         .status()
         .map_err(|e| e.to_string())?;
-    if status.success() { Ok(()) } else { Err("Redémarrage du service audio impossible".into()) }
+    if status.success() { Ok(()) } else { Err("Could not restart the audio service".into()) }
 }
 
-/// Remplace la DLL même si audiodg l'a chargée : un fichier chargé peut être renommé, pas écrasé.
+/// Replaces the DLL even if audiodg loaded it: a loaded file can be renamed, not overwritten.
 fn install_dll(bytes: &[u8]) -> Res<PathBuf> {
     std::fs::create_dir_all(INSTALL_DIR).map_err(|e| e.to_string())?;
     let target = Path::new(INSTALL_DIR).join(DLL_NAME);
     if target.exists() {
         let old = target.with_extension("dll.old");
         let _ = std::fs::remove_file(&old);
-        std::fs::rename(&target, &old).map_err(|e| format!("Remplacement de la DLL impossible : {e}"))?;
+        std::fs::rename(&target, &old).map_err(|e| format!("Could not replace the DLL: {e}"))?;
     }
-    std::fs::write(&target, bytes).map_err(|e| format!("Écriture de la DLL impossible : {e}"))?;
+    std::fs::write(&target, bytes).map_err(|e| format!("Could not write the DLL: {e}"))?;
     Ok(target)
 }
 
-/// Les modules jusqu'au protocole 2 écrivaient un journal dans ce dossier, ouvert en écriture
-/// au service audio : on le retire (le module actuel n'écrit plus aucun fichier).
+/// Modules up to protocol 2 wrote a log into this folder, writable by the
+/// audio service: remove it (the current module no longer writes any file).
 fn remove_legacy_data_dir() {
     let _ = std::fs::remove_dir_all(LEGACY_DATA_DIR);
 }
@@ -166,7 +166,7 @@ pub fn install(dll_bytes: &[u8], device_id: &str) -> Res<()> {
     let endpoint = endpoint_key(device_id)?;
     enable_backup_restore_privileges()?;
     remove_legacy_data_dir();
-    // Déplacement vers un autre micro : on retire d'abord l'effet de l'ancien.
+    // Moving to another mic: first remove the effect from the old one.
     if let Some(previous) = read_installed_endpoint().filter(|p| *p != endpoint) {
         remove_fx_values(&previous)?;
     }
@@ -193,7 +193,7 @@ pub fn install(dll_bytes: &[u8], device_id: &str) -> Res<()> {
     }
     set_string(&apo, Some("APOInterface0"), "{FD7F2B29-24D0-4B5C-B177-592C39F9CA10}")?; // IID_IAudioProcessingObject
 
-    // Branchement sur le micro
+    // Hook onto the mic
     let fx = create_key(HKEY_LOCAL_MACHINE, &format!(r"{CAPTURE_ROOT}\{endpoint}\FxProperties"), true)?;
     set_string(&fx, Some(PKEY_FX_STREAM), APO_CLSID_STR)?;
     set_multi_string(&fx, PKEY_FX_STREAM_COMPOSITE, &[APO_CLSID_STR])?;
@@ -206,25 +206,25 @@ pub fn install(dll_bytes: &[u8], device_id: &str) -> Res<()> {
     restart_audio_service()
 }
 
-/// Version de protocole du module installé (0 si antérieure à l'enregistrement de la version).
+/// Protocol version of the installed module (0 if older than version recording).
 pub fn read_installed_protocol() -> u32 {
     let mut value = 0u32;
     let mut size = 4u32;
-    // SAFETY: tampon local de 4 octets.
+    // SAFETY: local 4-byte buffer.
     let e = unsafe {
         RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(STATE_KEY), w!("Protocol"), RRF_RT_REG_DWORD, None, Some((&mut value as *mut u32).cast()), Some(&mut size))
     };
     if e.is_ok() { value } else { 0 }
 }
 
-/// On ne retire que nos valeurs : d'éventuels autres effets du micro sont conservés.
+/// Only our values are removed: any other effects on the mic are kept.
 fn remove_fx_values(endpoint: &str) -> Res<()> {
     let fx = create_key(HKEY_LOCAL_MACHINE, &format!(r"{CAPTURE_ROOT}\{endpoint}\FxProperties"), true)?;
     for name in FX_VALUES {
-        // SAFETY: nom de valeur valide pendant l'appel.
+        // SAFETY: value name valid during the call.
         let e = unsafe { RegDeleteValueW(fx.0, &HSTRING::from(name)) };
         if e != ERROR_FILE_NOT_FOUND {
-            win(e, "Retrait de l'effet du micro")?;
+            win(e, "Removing the effect from the mic")?;
         }
     }
     Ok(())
@@ -249,7 +249,7 @@ pub fn uninstall() -> Res<()> {
 pub fn read_installed_endpoint() -> Option<String> {
     let mut buf = [0u16; 128];
     let mut size = (buf.len() * 2) as u32;
-    // SAFETY: tampon local et taille cohérente.
+    // SAFETY: local buffer and consistent size.
     let e = unsafe {
         RegGetValueW(HKEY_LOCAL_MACHINE, &HSTRING::from(STATE_KEY), w!("Endpoint"), RRF_RT_REG_SZ, None, Some(buf.as_mut_ptr().cast()), Some(&mut size))
     };

@@ -1,12 +1,12 @@
-//! Cœur de l'application, sur le thread UI. Modèle d'état :
-//!   want_muted = intention de l'utilisateur (bascule) ;
+//! Application core, on the UI thread. State model:
+//!   want_muted = the user's intent (toggle);
 //!   ptt_held   = touche push-to-talk maintenue ;
-//!   état appliqué au micro = want_muted && !ptt_held.
-//! Si une autre appli change l'état du micro, on adopte ce nouvel état (pas de combat).
-//! À chaque (re)connexion du micro, l'intention est réappliquée.
+//!   state applied to the mic = want_muted && !ptt_held.
+//! If another app changes the mic state, we adopt that new state (no fighting).
+//! On every mic (re)connection, the intent is applied again.
 //!
-//! Tous les événements (hook clavier, Core Audio, icône, fenêtre, système) arrivent par
-//! `post()`, qui les sérialise sur le thread UI : aucune réentrance possible.
+//! Every event (keyboard hook, Core Audio, icon, window, system) arrives through
+//! `post()`, which serializes them on the UI thread: no reentrancy is possible.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -32,7 +32,7 @@ use crate::{apo_setup, autostart, beep, elevate, MainWindow};
 
 const GITHUB: &str = "https://github.com/Lucky12348/micgarde";
 const NVIDIA_DOWNLOAD: &str = "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/";
-/// Délai sans utilisation du micro avant de libérer le moteur NVIDIA.
+/// Time without mic use before the NVIDIA engine is released.
 const ENGINE_IDLE: Duration = Duration::from_secs(60);
 const VK_BACK: u32 = 0x08;
 const VK_ESCAPE: u32 = 0x1B;
@@ -43,7 +43,7 @@ pub enum Event {
     Audio(AudioEvent),
     System(SystemEvent),
     Menu(String),
-    /// Clic gauche sur l'icône de notification : même effet que le raccourci.
+    /// Left click on the notification icon: same effect as the shortcut.
     TrayClick,
     ShowWindow,
     WindowHidden,
@@ -84,7 +84,7 @@ enum Capture {
     Ptt,
 }
 
-/// État du module audio (même numérotation que l'interface).
+/// Audio module state (same numbering as the UI).
 #[derive(Clone, Copy, PartialEq)]
 enum Module {
     Absent = 0,
@@ -100,7 +100,7 @@ thread_local! {
     static CONTROLLER: RefCell<Option<Controller>> = const { RefCell::new(None) };
 }
 
-/// Poste un événement vers le thread UI (appelable depuis n'importe quel thread).
+/// Posts an event to the UI thread (callable from any thread).
 pub fn post(event: Event) {
     let _ = slint::invoke_from_event_loop(move || {
         CONTROLLER.with(|c| {
@@ -119,9 +119,9 @@ pub fn shutdown() {
     CONTROLLER.with(|c| c.borrow_mut().take());
 }
 
-// ---------------------------------------------------------------- intensité et niveaux
+// ---------------------------------------------------------------- strength and levels
 
-/// Crans du curseur : 0…9 → 6…60 dB par pas de 6 ; 10 → sans limite (Max).
+/// Slider steps: 0…9 → 6…60 dB in steps of 6; 10 → unlimited (Max).
 fn step_to_db(step: i32) -> f32 {
     if step >= 10 { 100.0 } else { 6.0 + 6.0 * step.max(0) as f32 }
 }
@@ -130,7 +130,7 @@ fn db_to_step(db: f32) -> i32 {
     if db >= 100.0 { 10 } else { (((db - 6.0) / 6.0).round() as i32).clamp(0, 9) }
 }
 
-/// Intensité du moteur NVIDIA (0…1) pour un cran : 10 % au premier cran, 100 % à Max.
+/// NVIDIA engine intensity (0…1) for a step: 10 % at the first step, 100 % at Max.
 fn step_to_ratio(step: i32) -> f32 {
     0.1 + 0.09 * step.clamp(0, 10) as f32
 }
@@ -148,13 +148,13 @@ fn step_label(step: i32, engine: Engine) -> String {
 }
 
 fn open_url(url: &str) {
-    // SAFETY: ouverture d'une URL constante par le shell.
+    // SAFETY: the shell opens a constant URL.
     unsafe {
         ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
     }
 }
 
-/// Crête linéaire → 0…1 sur l'échelle -60…0 dBFS.
+/// Linear peak → 0…1 on the -60…0 dBFS scale.
 fn meter_level(peak: f32) -> f32 {
     if peak <= 0.001 { 0.0 } else { ((20.0 * peak.log10() + 60.0) / 60.0).clamp(0.0, 1.0) }
 }
@@ -185,11 +185,11 @@ pub struct Controller {
     devices: Vec<Device>,
     device_model: Rc<VecModel<SharedString>>,
     window_state: Option<MicState>,
-    /// Moteur NVIDIA en cours (ou en échec, pour afficher la raison) ; None = DeepFilterNet.
+    /// Current NVIDIA engine (or failed, to show the reason); None = DeepFilterNet.
     external: Option<ExternalEngine>,
     nvidia_gpu: bool,
-    /// Dernière fois qu'une appli utilisait le micro (module actif) : le moteur NVIDIA est
-    /// libéré après ENGINE_IDLE sans utilisation, pour rendre ses ~350 Mo de mémoire.
+    /// Last time an app was using the mic (module active): the NVIDIA engine is
+    /// released after ENGINE_IDLE without use, to give back its ~350 MB of memory.
     last_stream: Option<std::time::Instant>,
     tick: Timer,
     meter_timer: Timer,
@@ -240,7 +240,7 @@ impl Controller {
         c.refresh_devices();
         c.ensure_attached_and_apply();
         c.tick.start(TimerMode::Repeated, Duration::from_secs(1), || post(Event::Tick));
-        log(&format!("Démarrage : micro {:?}", c.audio.device_name));
+        log(&format!("Startup: mic {:?}", c.audio.device_name));
         c
     }
 
@@ -258,7 +258,7 @@ impl Controller {
             }
             Event::System(SystemEvent::Unlock) => self.sync_from_device(),
             Event::System(SystemEvent::Resume) => {
-                self.audio.detach(); // objets audio potentiellement périmés après la veille
+                self.audio.detach(); // audio objects may be stale after sleep
                 self.ensure_attached_and_apply();
             }
             Event::System(SystemEvent::DisplayChanged) => {
@@ -277,7 +277,7 @@ impl Controller {
                 }
                 _ => {}
             },
-            // Micro introuvable : le clic gauche ne fait rien (l'icône l'indique déjà).
+            // Mic not found: left click does nothing (the icon already says so).
             Event::TrayClick => {
                 if self.audio.muted().is_some() {
                     self.toggle();
@@ -294,7 +294,7 @@ impl Controller {
             Event::Tick => self.on_tick(),
             Event::MeterTick => self.on_meter_tick(),
             Event::PttWatchdog => {
-                // Filet de sécurité : relâchement perdu (verrouillage, UAC…) → le micro ne reste pas ouvert.
+                // Safety net: lost key release (lock screen, UAC…) → the mic does not stay open.
                 if self.settings.ptt_key == 0 || !hook::is_key_down(self.settings.ptt_key) {
                     hook::reset_ptt();
                     self.ptt_release();
@@ -304,7 +304,7 @@ impl Controller {
                 self.module_busy = false;
                 self.module_error = result.err();
                 if let Some(m) = &self.module_error {
-                    log(&format!("Module audio : {m}"));
+                    log(&format!("Audio module: {m}"));
                 }
                 self.control = None;
                 self.refresh();
@@ -325,7 +325,7 @@ impl Controller {
             UiAction::CapturePtt => self.start_capture(Capture::Ptt),
             UiAction::SetNoise(on) => self.set_noise(on),
             UiAction::SetStep(step) => {
-                // Chaque moteur garde sa propre intensité : un cran n'a pas le même effet sur les deux.
+                // Each engine keeps its own strength: a step does not have the same effect on both.
                 match self.settings.engine {
                     Engine::DeepFilter => self.settings.noise_atten_db = step_to_db(step),
                     Engine::Nvidia => {
@@ -359,14 +359,14 @@ impl Controller {
             UiAction::SetEngine(i) => {
                 self.settings.engine = if i == 1 { Engine::Nvidia } else { Engine::DeepFilter };
                 self.settings.save();
-                self.external = None; // un nouveau choix relance le moteur (ou réessaie après un échec)
+                self.external = None; // a new choice restarts the engine (or retries after a failure)
                 self.reconcile_engine();
                 self.refresh();
             }
         }
     }
 
-    /// Démarre ou arrête le moteur NVIDIA selon le choix de l'utilisateur et l'état du module.
+    /// Starts or stops the NVIDIA engine according to the user's choice and the module state.
     fn reconcile_engine(&mut self) {
         let (module, _) = self.module_state();
         let in_use = self.apo_active || self.last_stream.is_some_and(|t| t.elapsed() < ENGINE_IDLE);
@@ -386,12 +386,12 @@ impl Controller {
         }
     }
 
-    /// Texte et disponibilité du moteur NVIDIA pour les réglages.
+    /// NVIDIA engine text and availability for the settings.
     fn nvidia_info(&self) -> (bool, bool, String) {
         match afx::availability(self.nvidia_gpu) {
-            Ok(()) => (true, false, "Qualité NVIDIA Broadcast · sur la carte graphique RTX".into()),
-            Err(Unavailable::NoNvidiaGpu) => (false, false, "Nécessite une carte NVIDIA RTX".into()),
-            Err(_) => (false, true, "Moteur NVIDIA à installer (gratuit)".into()),
+            Ok(()) => (true, false, "NVIDIA Broadcast quality · on the RTX graphics card".into()),
+            Err(Unavailable::NoNvidiaGpu) => (false, false, "Requires an NVIDIA RTX card".into()),
+            Err(_) => (false, true, "NVIDIA engine to install (free)".into()),
         }
     }
 
@@ -401,7 +401,7 @@ impl Controller {
         self.refresh();
     }
 
-    // ---------------------------------------------------------------- micro
+    // ---------------------------------------------------------------- mic
 
     fn effective_muted(&self) -> bool {
         self.want_muted && !self.ptt_held
@@ -508,8 +508,8 @@ impl Controller {
         self.refresh();
     }
 
-    /// Échap annule, Retour arrière désactive le raccourci ; une touche déjà prise par
-    /// l'autre raccourci est ignorée.
+    /// Escape cancels, Backspace disables the shortcut; a key already used by
+    /// the other shortcut is ignored.
     fn captured(&mut self, vk: u32, mods: u32) {
         let which = std::mem::replace(&mut self.capture, Capture::None);
         match (which, vk) {
@@ -529,7 +529,7 @@ impl Controller {
         self.refresh();
     }
 
-    // ---------------------------------------------------------------- réduction de bruit (module)
+    // ---------------------------------------------------------------- noise reduction (module)
 
     fn set_noise(&mut self, on: bool) {
         self.settings.noise_enabled = on;
@@ -538,7 +538,7 @@ impl Controller {
         self.refresh();
     }
 
-    /// Les réglages de l'appli font foi : on les recopie dans la mémoire partagée du module.
+    /// The app's settings are authoritative: they are copied into the module's shared memory.
     fn push_control(&self) {
         if let Some(view) = &self.control {
             let c = view.get();
@@ -573,19 +573,19 @@ impl Controller {
             return (Module::Installing, String::new());
         }
         if let Some(e) = &self.module_error {
-            return (Module::Error, format!("L'installation a échoué : {e}"));
+            return (Module::Error, format!("Installation failed: {e}"));
         }
         let installed = apo_setup::read_installed_endpoint();
         let current = self.settings.device_id.as_deref().and_then(|id| apo_setup::endpoint_key(id).ok());
         match (installed, current) {
-            (None, _) => (Module::Absent, "Non installée sur ce PC.".into()),
+            (None, _) => (Module::Absent, "Not installed on this PC.".into()),
             (Some(i), Some(c)) if i == c && apo_setup::read_installed_protocol() < micgarde_shared::PROTOCOL => {
-                (Module::Outdated, "Une nouvelle version du module est disponible.".into())
+                (Module::Outdated, "A new version of the module is available.".into())
             }
             (Some(i), Some(c)) if i == c => (if self.apo_active { Module::Active } else { Module::Ready }, String::new()),
             (Some(i), _) => {
-                let name = self.devices.iter().find(|d| d.id.ends_with(&i)).map_or("un autre micro".to_string(), |d| format!("« {} »", d.name));
-                (Module::OtherMic, format!("Installée sur {name}, pas sur ce micro."))
+                let name = self.devices.iter().find(|d| d.id.ends_with(&i)).map_or("another mic".to_string(), |d| format!("“{}”", d.name));
+                (Module::OtherMic, format!("Installed on {name}, not on this mic."))
             }
         }
     }
@@ -605,7 +605,7 @@ impl Controller {
             if self.apo_active {
                 self.last_stream = Some(std::time::Instant::now());
             }
-            // Le module a pu être recréé (redémarrage du service audio) avec ses valeurs par défaut.
+            // The module may have been recreated (audio service restart) with its defaults.
             if c.is_enabled() != self.settings.noise_enabled || c.atten_db() != self.settings.noise_atten_db {
                 self.push_control();
             }
@@ -632,7 +632,7 @@ impl Controller {
         match (muted, clean) {
             (Some(true), _) => {
                 ui.set_clean_level(0.0);
-                ui.set_clean_db("coupé".into());
+                ui.set_clean_db("muted".into());
                 ui.set_clean_off(true);
             }
             (Some(false), Some(o)) => {
@@ -651,8 +651,8 @@ impl Controller {
     fn show_window(&mut self) {
         if let Some(ui) = self.ui.upgrade() {
             let _ = ui.show();
-            // show() ne fait rien sur une fenêtre déjà visible mais passée derrière : on la
-            // ramène explicitement au premier plan (aussi après création, au tour suivant).
+            // show() does nothing on a window that is visible but behind others: bring it
+            // to the foreground explicitly (also after creation, on the next turn).
             crate::window_focus::bring_to_front(ui.window());
             let weak = ui.as_weak();
             slint::Timer::single_shot(Duration::from_millis(60), move || {
@@ -660,7 +660,7 @@ impl Controller {
                     crate::window_focus::bring_to_front(ui.window());
                 }
             });
-            self.window_state = None; // force la mise à jour de l'icône de la fenêtre
+            self.window_state = None; // forces the window icon update
             self.refresh();
             self.meter_timer.start(TimerMode::Repeated, Duration::from_millis(33), || post(Event::MeterTick));
         }
@@ -675,17 +675,17 @@ impl Controller {
             Some(false) => MicState::Live,
             None => MicState::Missing,
         };
-        let name = self.audio.device_name.clone().or(self.settings.device_name.clone()).unwrap_or_else(|| "Aucun micro".into());
+        let name = self.audio.device_name.clone().or(self.settings.device_name.clone()).unwrap_or_else(|| "No mic".into());
         let toggle = key_name(self.settings.toggle_key, self.settings.toggle_mods);
 
         if let Some(tray) = &mut self.tray {
             let label = match state {
-                MicState::Live => "en direct",
-                MicState::Muted => "coupé",
-                MicState::Missing => "introuvable",
+                MicState::Live => "live",
+                MicState::Muted => "muted",
+                MicState::Missing => "not found",
             };
             let key = if self.settings.toggle_key == 0 { String::new() } else { toggle.clone() };
-            tray.update(state, &format!("MicGarde — {name} : {label}"), self.settings.noise_enabled, &key);
+            tray.update(state, &format!("MicGarde — {name}: {label}"), self.settings.noise_enabled, &key);
         }
 
         if let Some(o) = &self.overlay {
@@ -700,7 +700,7 @@ impl Controller {
 
         let Some(ui) = self.ui.upgrade() else { return };
         if !ui.window().is_visible() {
-            return; // fenêtre fermée : rien à redessiner
+            return; // window closed: nothing to redraw
         }
         if self.window_state != Some(state) {
             ui.set_app_icon(state_image(state));
@@ -749,15 +749,15 @@ impl Controller {
         ui.set_nvidia_help(nv_help.into());
         ui.set_engine_summary(if engine == Engine::Nvidia { "NVIDIA RTX".into() } else { "DeepFilterNet".into() });
         let engine_status = match (&self.external, engine) {
-            (_, Engine::DeepFilter) => "Sur le processeur, dans le module audio.".to_string(),
-            (None, Engine::Nvidia) if self.apo_active => "Démarrage…".to_string(),
-            (None, Engine::Nvidia) => "En veille : se lance dès qu'une appli utilise le micro.".to_string(),
+            (_, Engine::DeepFilter) => "On the CPU, inside the audio module.".to_string(),
+            (None, Engine::Nvidia) if self.apo_active => "Starting…".to_string(),
+            (None, Engine::Nvidia) => "Idle: starts as soon as an app uses the mic.".to_string(),
             (Some(e), Engine::Nvidia) => match e.status() {
-                EngineStatus::Starting => "Chargement sur la carte graphique…".into(),
-                EngineStatus::Running => "Actif sur la carte graphique.".into(),
-                EngineStatus::Waiting => "Prêt · aucune appli n'écoute le micro.".into(),
-                EngineStatus::Failed(Unavailable::Failed(why)) => format!("Erreur : {why}. DeepFilterNet prend le relais."),
-                EngineStatus::Failed(_) => "Moteur NVIDIA introuvable. DeepFilterNet prend le relais.".into(),
+                EngineStatus::Starting => "Loading on the graphics card…".into(),
+                EngineStatus::Running => "Running on the graphics card.".into(),
+                EngineStatus::Waiting => "Ready · no app is listening to the mic.".into(),
+                EngineStatus::Failed(Unavailable::Failed(why)) => format!("Error: {why}. DeepFilterNet takes over."),
+                EngineStatus::Failed(_) => "NVIDIA engine not found. DeepFilterNet takes over.".into(),
             },
         };
         ui.set_engine_status(engine_status.into());
@@ -765,16 +765,16 @@ impl Controller {
         ui.set_module_state(module as i32);
         ui.set_module_detail(detail.into());
         let tech = match (module, &self.control) {
-            _ if !self.settings.noise_enabled => "Désactivée".to_string(),
+            _ if !self.settings.noise_enabled => "Off".to_string(),
             (Module::Active, Some(view)) => {
                 let c = view.get();
                 match (c.sample_rate.load(Relaxed), c.active_engine.load(Relaxed)) {
                     (48_000, micgarde_shared::ENGINE_EXTERNAL) => "Active · NVIDIA RTX · 48 kHz".to_string(),
                     (48_000, _) => format!("Active · DeepFilterNet · {:.0} % CPU · 48 kHz", (c.load() * 100.0).max(1.0)),
-                    (rate, _) => format!("{} kHz : non traitée (48 kHz requis)", rate / 1000),
+                    (rate, _) => format!("{} kHz: not processed (48 kHz required)", rate / 1000),
                 }
             }
-            _ => "Prête · aucune appli n'écoute le micro".to_string(),
+            _ => "Ready · no app is listening to the mic".to_string(),
         };
         ui.set_tech(tech.into());
         ui.set_onboarding_dismissed(self.settings.onboarding_dismissed);
@@ -788,7 +788,7 @@ impl Controller {
         ui.set_badge_live(s.badge_live);
         ui.set_position_label(s.badge_position.label().into());
         let summary = match s.badge_style {
-            BadgeStyle::None => "Désactivé".to_string(),
+            BadgeStyle::None => "None".to_string(),
             style => format!("{} · {}", style.label(), s.badge_position.short()),
         };
         ui.set_badge_summary(summary.into());

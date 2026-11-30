@@ -1,5 +1,5 @@
-//! MicGarde : coupure du micro (raccourcis, push-to-talk) et réduction de bruit DeepFilterNet3
-//! intégrée au micro sous forme d'APO Windows. Un seul exécutable : l'APO y est embarqué.
+//! MicGarde: mic mute (shortcuts, push-to-talk) and DeepFilterNet3 noise reduction
+//! built into the mic as a Windows APO. A single executable: the APO is embedded in it.
 
 #![windows_subsystem = "windows"]
 
@@ -33,10 +33,10 @@ use windows::Win32::System::Threading::{CreateEventW, CreateMutexW, OpenEventW, 
 
 slint::include_modules!();
 
-/// DLL de l'APO, compilée avant l'appli et intégrée à l'exécutable.
+/// APO DLL, built before the app and embedded in the executable.
 static APO_DLL: &[u8] = include_bytes!(env!("MICGARDE_APO_DLL"));
 
-const USAGE: &str = "MicGarde [--tray]\n  apo-install <id-du-micro>   (administrateur)\n  apo-uninstall               (administrateur)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>";
+const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id>        (administrator)\n  apo-uninstall               (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -47,8 +47,8 @@ fn main() {
         "apo-uninstall" => apo_setup::uninstall(),
         "uninstall-cleanup" => uninstall_cleanup(),
         _ => {
-            // Commandes de diagnostic : sortie dans la console qui a lancé l'exe.
-            // SAFETY: rattachement à la console parente, sans effet si aucune.
+            // Diagnostic commands: output goes to the console that started the exe.
+            // SAFETY: attaches to the parent console, no effect if there is none.
             unsafe {
                 let _ = AttachConsole(ATTACH_PARENT_PROCESS);
             }
@@ -63,18 +63,18 @@ fn main() {
         }
     };
     if let Err(e) = result {
-        settings::log(&format!("{command} : {e}"));
-        eprintln!("Erreur : {e}");
+        settings::log(&format!("{command}: {e}"));
+        eprintln!("Error: {e}");
         std::process::exit(1);
     }
 }
 
-/// Appelé par le désinstalleur (administrateur) : retire le module audio s'il est installé et
-/// le lancement avec Windows. Ne bloque jamais la désinstallation : les erreurs sont journalisées.
+/// Called by the uninstaller (administrator): removes the audio module if installed and
+/// the start-with-Windows entry. Never blocks uninstalling: errors are logged.
 fn uninstall_cleanup() -> Result<(), String> {
     if apo_setup::read_installed_endpoint().is_some() {
         if let Err(e) = apo_setup::uninstall() {
-            settings::log(&format!("Désinstallation du module audio : {e}"));
+            settings::log(&format!("Uninstalling the audio module: {e}"));
         }
     }
     autostart::set(false);
@@ -82,7 +82,7 @@ fn uninstall_cleanup() -> Result<(), String> {
 }
 
 fn status() -> Result<(), String> {
-    let view = control_client::ControlView::open().ok_or("Module inactif (aucun flux micro ouvert, ou APO non installé)")?;
+    let view = control_client::ControlView::open().ok_or("Module inactive (no open mic stream, or APO not installed)")?;
     let c = view.get();
     let (beat, misses) = (c.heartbeat.load(Relaxed), c.misses.load(Relaxed));
     let _ = c.take_peaks();
@@ -90,8 +90,8 @@ fn status() -> Result<(), String> {
     let (input, output) = c.take_peaks();
     let engine = if c.active_engine.load(Relaxed) == micgarde_shared::ENGINE_EXTERNAL { "NVIDIA" } else { "DeepFilterNet" };
     println!(
-        "réduction : {} ({engine}) | intensité : {} dB / {:.0} % | {} Hz | {} blocs/2 s | en retard : {} | calcul DFN : {:.1} % d'un cœur | crête entrée {:.4} → sortie {:.4}",
-        if c.is_enabled() { "active" } else { "désactivée" },
+        "reduction: {} ({engine}) | strength: {} dB / {:.0} % | {} Hz | {} blocks/2 s | late: {} | DFN compute: {:.1} % of one core | peak in {:.4} → out {:.4}",
+        if c.is_enabled() { "on" } else { "off" },
         c.atten_db(),
         c.intensity() * 100.0,
         c.sample_rate.load(Relaxed),
@@ -104,10 +104,10 @@ fn status() -> Result<(), String> {
     Ok(())
 }
 
-/// Teste le canal APO ↔ appli avec un moteur de test (gain -12 dB) pendant 8 s : le module
-/// doit être installé (à jour) et une appli doit écouter le micro.
+/// Tests the APO ↔ app channel with a test engine (gain -12 dB) for 8 s: the module
+/// must be installed (up to date) and an app must be listening to the mic.
 fn engine_test() -> Result<(), String> {
-    let view = control_client::ControlView::open().ok_or("Module inactif (aucune appli n'écoute le micro, ou module non installé/à jour)")?;
+    let view = control_client::ControlView::open().ok_or("Module inactive (no app is listening to the mic, or module not installed/up to date)")?;
     let c = view.get();
     let misses = c.misses.load(Relaxed);
     let engine = engine::ExternalEngine::start_kind(engine::Kind::TestGain(0.25), 1.0);
@@ -118,7 +118,7 @@ fn engine_test() -> Result<(), String> {
     let (input, output) = c.take_peaks();
     let (seq1, out1, miss1) = (c.in_seq.load(Relaxed), c.out_seq.load(Relaxed), c.misses.load(Relaxed));
     println!(
-        "moteur actif : {} | blocs envoyés : {} | rendus : {} | en retard : {} (avant le test : {}) | crête entrée {:.4} → sortie {:.4} (attendu ≈ ×0,25)",
+        "active engine: {} | blocks sent: {} | returned: {} | late: {} (before the test: {}) | peak in {:.4} → out {:.4} (expected ≈ ×0.25)",
         c.active_engine.load(Relaxed) == micgarde_shared::ENGINE_EXTERNAL,
         seq1.wrapping_sub(seq0),
         out1.wrapping_sub(out0),
@@ -131,12 +131,12 @@ fn engine_test() -> Result<(), String> {
     Ok(())
 }
 
-/// Charge le vrai moteur NVIDIA et lui fait traiter 5 s de bruit blanc (sans voix) : temps par
-/// bloc et réduction obtenue. Ne touche pas au micro.
+/// Loads the real NVIDIA engine and has it process 5 s of white noise (no voice): time per
+/// block and achieved reduction. Does not touch the mic.
 fn nvidia_test() -> Result<(), String> {
     let started = std::time::Instant::now();
     let mut d = afx::Denoiser::load(1.0).map_err(|e| format!("{e:?}"))?;
-    println!("moteur chargé en {} ms, trames de {} échantillons", started.elapsed().as_millis(), d.frame);
+    println!("engine loaded in {} ms, {}-sample frames", started.elapsed().as_millis(), d.frame);
     let mut seed = 0x2468_ace1u32;
     let mut input = vec![0f32; d.frame];
     let mut output = vec![0f32; d.frame];
@@ -151,7 +151,7 @@ fn nvidia_test() -> Result<(), String> {
         }
         let t = std::time::Instant::now();
         if !d.run(&input, &mut output) {
-            return Err(format!("échec du traitement au bloc {b}"));
+            return Err(format!("processing failed at block {b}"));
         }
         let ms = t.elapsed().as_secs_f64() * 1000.0;
         total += ms;
@@ -164,17 +164,17 @@ fn nvidia_test() -> Result<(), String> {
         }
     }
     println!(
-        "{blocks} blocs : {:.2} ms en moyenne, {:.2} ms au pire (budget 10 ms) | bruit : {:.1} dB",
+        "{blocks} blocks: {:.2} ms average, {:.2} ms worst (10 ms budget) | noise: {:.1} dB",
         total / blocks as f64,
         worst,
         10.0 * (rms_out.max(1e-20) / rms_in).log10()
     );
     if std::env::args().any(|a| a == "--hold") {
-        println!("chargé : mesure possible");
-        std::thread::sleep(std::time::Duration::from_secs(5)); // mesure de la mémoire moteur chargé
+        println!("loaded: ready to measure");
+        std::thread::sleep(std::time::Duration::from_secs(5)); // memory measurement with the engine loaded
         drop(d);
-        println!("déchargé : mesure possible");
-        std::thread::sleep(std::time::Duration::from_secs(5)); // mesure après déchargement
+        println!("unloaded: ready to measure");
+        std::thread::sleep(std::time::Duration::from_secs(5)); // measurement after unloading
     }
     Ok(())
 }
@@ -190,16 +190,16 @@ fn set(value: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Instance unique par dossier de réglages : une seconde instance demande à la première
-/// d'ouvrir sa fenêtre. Une copie isolée (autre %APPDATA%) peut tourner à côté.
-/// Retourne false si une instance tourne déjà.
+/// One instance per settings folder: a second instance asks the first one
+/// to open its window. An isolated copy (another %APPDATA%) can run alongside.
+/// Returns false if an instance is already running.
 fn claim_single_instance() -> bool {
-    // FNV-1a du dossier de réglages (insensible à la casse, comme les chemins Windows).
+    // FNV-1a of the settings folder (case-insensitive, like Windows paths).
     let folder = settings::folder().to_string_lossy().to_lowercase();
     let hash = folder.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| (h ^ b as u64).wrapping_mul(0x0100_0000_01b3));
     let mutex_name = HSTRING::from(format!(r"Local\MicGarde.Instance.{hash:016x}"));
     let event_name = HSTRING::from(format!(r"Local\MicGarde.Show.{hash:016x}"));
-    // SAFETY: objets nommés de session ; les handles restent ouverts pour la vie du processus.
+    // SAFETY: session-named objects; the handles stay open for the process lifetime.
     unsafe {
         let _mutex = CreateMutexW(None, true, &mutex_name);
         if GetLastError() == ERROR_ALREADY_EXISTS {
@@ -224,8 +224,8 @@ fn app_icon() -> Image {
     Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, 64, 64))
 }
 
-/// Windows n'appelle pas le hook clavier global tant que notre fenêtre a le focus : on lui
-/// transmet donc les touches reçues par la fenêtre (raccourcis et capture).
+/// Windows does not call the global keyboard hook while our window has focus, so the
+/// keys received by the window are forwarded to it (shortcuts and capture).
 fn forward_window_keys(window: &slint::Window) {
     use slint::winit_030::winit::event::{ElementState, WindowEvent};
     use slint::winit_030::winit::platform::scancode::PhysicalKeyExtScancode;
@@ -235,7 +235,7 @@ fn forward_window_keys(window: &slint::Window) {
     window.on_winit_window_event(|_, event| {
         let WindowEvent::KeyboardInput { event, is_synthetic: false, .. } = event else { return EventResult::Propagate };
         let Some(scancode) = event.physical_key.to_scancode() else { return EventResult::Propagate };
-        // SAFETY: simple conversion de code clavier, sans effet de bord.
+        // SAFETY: plain keyboard code conversion, no side effect.
         let vk = unsafe { MapVirtualKeyW(scancode, MAPVK_VSC_TO_VK_EX) };
         if vk != 0 && hook::handle_key(vk, event.state == ElementState::Pressed) {
             EventResult::PreventDefault
@@ -249,13 +249,13 @@ fn run_gui(show: bool) {
     if !claim_single_instance() {
         return;
     }
-    // SAFETY: initialisation COM du thread UI (STA), avant toute utilisation de Core Audio.
+    // SAFETY: COM initialization of the UI thread (STA), before any Core Audio use.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     }
     let ui = match MainWindow::new() {
         Ok(ui) => ui,
-        Err(e) => return settings::log(&format!("Interface impossible : {e}")),
+        Err(e) => return settings::log(&format!("Could not create the UI: {e}")),
     };
     ui.set_app_icon(app_icon());
     forward_window_keys(ui.window());
@@ -286,14 +286,14 @@ fn run_gui(show: bool) {
 
     let audio = match audio::Audio::new(|e| post(Event::Audio(e))) {
         Ok(a) => a,
-        Err(e) => return settings::log(&format!("Core Audio indisponible : {}", e.message())),
+        Err(e) => return settings::log(&format!("Core Audio unavailable: {}", e.message())),
     };
     let overlay = overlay::Overlay::new(|e| post(Event::System(e)));
     let tray = tray::Tray::new(|| post(Event::TrayClick), |id| post(Event::Menu(id.to_string())))
-        .map_err(|e| settings::log(&format!("Icône de notification impossible : {e}")))
+        .map_err(|e| settings::log(&format!("Notification icon unavailable: {e}")))
         .ok();
     if !hook::start(|e| post(Event::Hook(e))) {
-        settings::log("Raccourcis clavier indisponibles (hook refusé)");
+        settings::log("Keyboard shortcuts unavailable (hook refused)");
     }
 
     controller::install(Controller::new(&ui, audio, overlay, tray));
@@ -301,7 +301,7 @@ fn run_gui(show: bool) {
         post(Event::ShowWindow);
     }
     if let Err(e) = slint::run_event_loop_until_quit() {
-        settings::log(&format!("Boucle d'événements : {e}"));
+        settings::log(&format!("Event loop: {e}"));
     }
     hook::stop();
     controller::shutdown();

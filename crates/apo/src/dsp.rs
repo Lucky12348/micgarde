@@ -1,8 +1,8 @@
-//! Réduction de bruit DeepFilterNet3 sur un signal mono 48 kHz, par blocs de taille quelconque.
+//! DeepFilterNet3 noise reduction on a 48 kHz mono signal, in blocks of any size.
 //!
-//! Le modèle travaille par trames fixes (hop = 480 échantillons = 10 ms) : des files circulaires
-//! préallouées découplent la taille des blocs du moteur audio de celle du modèle. La sortie est
-//! retardée d'une trame (10 ms), latence constante que la réduction soit active ou non.
+//! The model works on fixed frames (hop = 480 samples = 10 ms): preallocated ring
+//! buffers decouple the audio engine's block size from the model's. The output is
+//! delayed by one frame (10 ms), a constant latency whether reduction is on or off.
 
 use std::sync::atomic::Ordering::{AcqRel, Acquire, Relaxed, Release};
 use std::time::Instant;
@@ -17,7 +17,7 @@ use crate::log;
 pub const SAMPLE_RATE: u32 = 48_000;
 const FIFO_CAPACITY: usize = 8192;
 
-/// File circulaire de f32 sans allocation après création.
+/// f32 ring buffer that never allocates after creation.
 struct Fifo {
     buf: Vec<f32>,
     read: usize,
@@ -33,7 +33,7 @@ impl Fifo {
         self.len
     }
 
-    /// Ajoute ce qui tient ; le surplus est perdu (ne se produit pas en régime normal).
+    /// Appends what fits; the rest is dropped (does not happen in normal operation).
     fn push(&mut self, data: &[f32]) {
         let cap = self.buf.len();
         for &s in data.iter().take(cap - self.len) {
@@ -43,7 +43,7 @@ impl Fifo {
         }
     }
 
-    /// Remplit `out` ; complète par du silence s'il manque des échantillons.
+    /// Fills `out`; pads with silence if samples are missing.
     fn pop(&mut self, out: &mut [f32]) {
         let cap = self.buf.len();
         for slot in out.iter_mut() {
@@ -68,35 +68,35 @@ pub struct Dsp {
     atten_db: f32,
     load: f32,
     failed: bool,
-    /// Blocs bruts déjà envoyés au moteur externe (repli si un bloc revient en retard).
+    /// Raw blocks already sent to the external engine (fallback if a block comes back late).
     sent: Vec<[f32; FRAME]>,
-    /// Dernière valeur vue du battement du moteur externe, et blocs écoulés depuis.
+    /// Last seen external engine heartbeat, and blocks elapsed since.
     external_beat: u32,
     beat_age: u32,
-    /// Identifiant de cette instance pour la propriété du canal externe, et suivi du
-    /// battement du propriétaire actuel (pour reprendre un canal abandonné).
+    /// Identifier of this instance for external channel ownership, and tracking of the
+    /// current owner's heartbeat (to take over an abandoned channel).
     id: u32,
     owner_beat: u32,
     owner_age: u32,
-    /// Le bloc précédent est-il passé par le moteur externe ? (réinitialisation au retour)
+    /// Did the previous block go through the external engine? (reset when switching back)
     was_external: bool,
 }
 
 static NEXT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
 
-/// Le moteur externe est considéré vivant s'il a battu dans les 30 derniers blocs (300 ms).
+/// The external engine counts as alive if it beat within the last 30 blocks (300 ms).
 const EXTERNAL_TIMEOUT_BLOCKS: u32 = 30;
 
 impl Dsp {
     pub fn new(atten_db: f32) -> Result<Self, String> {
         let params = RuntimeParams::default_with_ch(1).with_atten_lim(atten_db);
-        let model = DfTract::new(DfParams::default(), &params).map_err(|e| format!("modèle DeepFilterNet : {e}"))?;
+        let model = DfTract::new(DfParams::default(), &params).map_err(|e| format!("DeepFilterNet model: {e}"))?;
         if model.sr != SAMPLE_RATE as usize {
-            return Err(format!("fréquence du modèle inattendue : {}", model.sr));
+            return Err(format!("unexpected model sample rate: {}", model.sr));
         }
         let hop = model.hop_size;
         let mut output = Fifo::new(FIFO_CAPACITY);
-        output.push(&vec![0.0; hop]); // une trame de marge : latence fixe de 10 ms
+        output.push(&vec![0.0; hop]); // one frame of headroom: fixed 10 ms latency
         Ok(Dsp {
             model,
             hop,
@@ -110,7 +110,7 @@ impl Dsp {
             sent: vec![[0.0; FRAME]; RING],
             external_beat: 0,
             beat_age: EXTERNAL_TIMEOUT_BLOCKS,
-            // unique par processus et entre processus (audiodg redémarre avec un autre pid)
+            // unique within and across processes (audiodg restarts with another pid)
             id: (std::process::id() << 12) ^ NEXT_ID.fetch_add(1, Relaxed) | 1,
             owner_beat: 0,
             owner_age: 0,
@@ -118,8 +118,8 @@ impl Dsp {
         })
     }
 
-    /// Réserve le canal externe pour ce flux : libre, déjà à nous, ou abandonné (son
-    /// propriétaire ne bat plus depuis 30 blocs).
+    /// Claims the external channel for this stream: free, already ours, or abandoned (its
+    /// owner has not beaten for 30 blocks).
     fn claim_channel(&mut self, c: &Control) -> bool {
         let owner = c.owner.load(Acquire);
         if owner == self.id {
@@ -137,7 +137,7 @@ impl Dsp {
         free && c.owner.compare_exchange(owner, self.id, AcqRel, Relaxed).is_ok()
     }
 
-    /// Moteur externe demandé et vivant (son battement avance).
+    /// External engine requested and alive (its heartbeat advances).
     fn external_alive(&mut self, c: &Control) -> bool {
         let beat = c.external_beat.load(Relaxed);
         if beat != self.external_beat {
@@ -149,8 +149,8 @@ impl Dsp {
         c.engine.load(Relaxed) == ENGINE_EXTERNAL && self.beat_age < EXTERNAL_TIMEOUT_BLOCKS
     }
 
-    /// Envoie le bloc courant au moteur externe et récupère celui envoyé EXTERNAL_LAG blocs
-    /// plus tôt ; s'il n'est pas prêt, on restitue ce bloc brut (pas de trou dans le son).
+    /// Sends the current block to the external engine and gets back the one sent EXTERNAL_LAG
+    /// blocks earlier; if it is not ready, that block is returned raw (no gap in the sound).
     fn process_external(&mut self, c: &Control) {
         let seq = c.in_seq.load(Relaxed);
         let slot = seq as usize % RING;
@@ -165,7 +165,7 @@ impl Dsp {
         let out = self.enhanced.as_slice_mut().expect("contigu");
         if ready {
             Control::read_frame(&c.output[want as usize % RING], out);
-            // Données venant d'un autre processus : on borne (pas de NaN/infini ni de saturation).
+            // Data from another process: clamp it (no NaN/infinity, no clipping).
             for s in out.iter_mut() {
                 *s = if s.is_finite() { s.clamp(-1.0, 1.0) } else { 0.0 };
             }
@@ -175,13 +175,13 @@ impl Dsp {
         }
     }
 
-    /// Charge moyenne : temps de calcul / durée audio (0.02 = 2 % d'un cœur).
+    /// Average load: compute time / audio duration (0.02 = 2 % of one core).
     pub fn load(&self) -> f32 {
         self.load
     }
 
-    /// Traite `io` (mono) sur place, avec DeepFilterNet ou le moteur externe (appli) s'il est
-    /// demandé et vivant.
+    /// Processes `io` (mono) in place, with DeepFilterNet or with the external engine (app) when it
+    /// is requested and alive.
     pub fn process(&mut self, io: &mut [f32], enabled: bool, atten_db: f32, control: Option<&Control>) {
         self.input.push(io);
         while self.input.len() >= self.hop {
@@ -195,22 +195,22 @@ impl Dsp {
                 if external {
                     c.active_engine.store(ENGINE_EXTERNAL, Relaxed);
                 } else {
-                    // on rend le canal si on le tenait, et seul un flux sans concurrent externe
-                    // annonce DeepFilterNet (sinon il écraserait l'info du propriétaire)
+                    // release the channel if we held it; only a stream with no external competitor
+                    // announces DeepFilterNet (otherwise it would overwrite the owner's info)
                     let _ = c.owner.compare_exchange(self.id, 0, AcqRel, Relaxed);
                     if c.owner.load(Relaxed) == 0 {
                         c.active_engine.store(ENGINE_DEEPFILTER, Relaxed);
                     }
                 }
             }
-            // Retour sur DeepFilterNet après le moteur externe : l'état interne du modèle date de
-            // la dernière fois qu'il a servi, on le remet à zéro pour éviter un passage dégradé.
+            // Back to DeepFilterNet after the external engine: the model's internal state dates from
+            // the last time it ran, reset it to avoid a degraded transition.
             if self.was_external && !external {
                 let _ = self.model.init();
             }
             self.was_external = external;
             if enabled && external {
-                self.process_external(control.expect("vérifié ci-dessus"));
+                self.process_external(control.expect("checked above"));
             } else if enabled && !self.failed {
                 if atten_db != self.atten_db {
                     self.model.set_atten_lim(atten_db);
@@ -218,7 +218,7 @@ impl Dsp {
                 }
                 let started = Instant::now();
                 if let Err(e) = self.model.process(self.noisy.view(), self.enhanced.view_mut()) {
-                    log(&format!("Erreur DeepFilterNet, réduction désactivée : {e}"));
+                    log(&format!("DeepFilterNet error, reduction disabled: {e}"));
                     self.failed = true;
                     self.enhanced.assign(&self.noisy);
                 }
@@ -234,7 +234,7 @@ impl Dsp {
 }
 
 impl Drop for Dsp {
-    /// Flux arrêté : libère le canal externe pour qu'un autre flux le reprenne sans attendre.
+    /// Stream stopped: release the external channel so another stream can take it right away.
     fn drop(&mut self) {
         if let Some(c) = crate::control::get() {
             let _ = c.owner.compare_exchange(self.id, 0, AcqRel, Relaxed);

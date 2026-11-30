@@ -1,4 +1,4 @@
-//! Lancement avec Windows via HKCU\...\Run (aucun droit administrateur).
+//! Start with Windows through HKCU\...\Run (no administrator rights needed).
 
 use windows::core::{w, PCWSTR};
 use windows::Win32::System::Registry::{
@@ -16,12 +16,12 @@ fn command() -> String {
 
 pub fn is_enabled() -> bool {
     let mut size = 0u32;
-    // SAFETY: lecture de la taille seulement.
+    // SAFETY: only reads the size.
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN_KEY, VALUE, RRF_RT_REG_SZ, None, None, Some(&mut size)).is_ok() }
 }
 
 pub fn set(enabled: bool) {
-    // SAFETY: appels registre avec paramètres locaux valides ; clé fermée en fin de bloc.
+    // SAFETY: registry calls with valid local parameters; the key is closed at the end of the block.
     unsafe {
         let mut key = HKEY::default();
         if RegCreateKeyExW(HKEY_CURRENT_USER, RUN_KEY, None, PCWSTR::null(), REG_OPTION_NON_VOLATILE, KEY_ALL_ACCESS, None, &mut key, None).is_err() {
@@ -38,7 +38,7 @@ pub fn set(enabled: bool) {
     }
 }
 
-/// Met à jour le chemin si l'exécutable a été déplacé.
+/// Updates the path if the executable was moved.
 pub fn repair() {
     if is_enabled() {
         set(true);

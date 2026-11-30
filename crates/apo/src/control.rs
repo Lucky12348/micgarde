@@ -1,10 +1,10 @@
-//! Mémoire partagée de contrôle, créée par l'APO dans audiodg (service : a le droit de créer
-//! des objets « Global\ »). L'application l'ouvre pour piloter et lire les mesures.
+//! Shared control memory, created by the APO inside audiodg (a service: allowed to create
+//! "Global\" objects). The application opens it to drive the APO and read its meters.
 //!
-//! Sécurité (SDDL) : contrôle total pour SYSTEM, LOCAL SERVICE et Administrateurs ; lecture /
-//! écriture pour l'utilisateur connecté (IU) et le SID WRITE RESTRICTED du jeton d'audiodg.
-//! Étiquette d'intégrité moyenne « no-read-up / no-write-up » : les processus en intégrité
-//! basse (onglets de navigateur isolés…) ne peuvent ni lire le son du micro ni écrire dedans.
+//! Security (SDDL): full control for SYSTEM, LOCAL SERVICE and Administrators; read /
+//! write for the interactive user (IU) and the WRITE RESTRICTED SID of audiodg's token.
+//! Medium integrity label with "no-read-up / no-write-up": low integrity processes
+//! (sandboxed browser tabs…) can neither read the mic audio nor write into it.
 
 use std::sync::OnceLock;
 
@@ -18,30 +18,30 @@ use windows::Win32::System::Memory::{CreateFileMappingW, MapViewOfFile, FILE_MAP
 use crate::log;
 
 static CONTROL: OnceLock<Option<&'static Control>> = OnceLock::new();
-/// Événement « bloc audio disponible » (handle brut, ouvert pour toute la vie du processus).
+/// "Audio block available" event (raw handle, open for the whole process lifetime).
 static AUDIO_EVENT: OnceLock<isize> = OnceLock::new();
 
-/// Réveille le moteur externe (appli) : un nouveau bloc l'attend. Non bloquant.
+/// Wakes the external engine (app): a new block is waiting. Non-blocking.
 pub fn signal_audio() {
     if let Some(&raw) = AUDIO_EVENT.get() {
-        // SAFETY: handle d'événement valide pour toute la vie du processus.
+        // SAFETY: event handle valid for the whole process lifetime.
         unsafe {
             let _ = windows::Win32::System::Threading::SetEvent(windows::Win32::Foundation::HANDLE(raw as *mut _));
         }
     }
 }
 
-/// Bloc de contrôle partagé, ou None si la création a échoué (l'APO fonctionne alors avec
-/// ses réglages par défaut : réduction active, intensité maximale).
+/// Shared control block, or None if creation failed (the APO then runs with its
+/// defaults: reduction enabled, maximum strength).
 pub fn get() -> Option<&'static Control> {
     *CONTROL.get_or_init(|| {
-        // SAFETY: appels Win32 avec paramètres locaux valides ; la vue et le handle restent
-        // ouverts pour toute la vie du processus (référence 'static).
+        // SAFETY: Win32 calls with valid local parameters; the view and the handle stay
+        // open for the whole process lifetime ('static reference).
         let result = unsafe { create() };
         match result {
             Ok(c) => Some(c),
             Err(e) => {
-                log(&format!("Mémoire partagée indisponible : {e}"));
+                log(&format!("Shared memory unavailable: {e}"));
                 None
             }
         }
@@ -68,12 +68,12 @@ unsafe fn create() -> windows::core::Result<&'static Control> {
     }
     let control = &*(view.Value as *const Control);
     control.init_if_new();
-    // Événement à réinitialisation automatique, mêmes droits que la mémoire partagée.
+    // Auto-reset event, same rights as the shared memory.
     match windows::Win32::System::Threading::CreateEventW(Some(&sa), false, false, &HSTRING::from(AUDIO_EVENT_NAME)) {
         Ok(event) => {
             let _ = AUDIO_EVENT.set(event.0 as isize);
         }
-        Err(e) => log(&format!("Événement audio indisponible : {e}")),
+        Err(e) => log(&format!("Audio event unavailable: {e}")),
     }
     Ok(control)
 }

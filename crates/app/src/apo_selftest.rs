@@ -1,5 +1,5 @@
-//! Auto-test de l'APO hors audiodg : charge la DLL, crée l'objet COM comme le moteur audio,
-//! vérifie l'enregistrement, la négociation de format, le verrouillage et un traitement.
+//! APO self-test outside audiodg: loads the DLL, creates the COM object like the audio engine,
+//! checks registration, format negotiation, locking and one processing pass.
 
 use std::ffi::c_void;
 use std::path::Path;
@@ -17,7 +17,7 @@ type GetClassObject = unsafe extern "system" fn(*const GUID, *const GUID, *mut *
 const APO_CONNECTION_PROPERTY_SIGNATURE: u32 = u32::from_be_bytes(*b"ACPS");
 const APO_CONNECTION_DESCRIPTOR_SIGNATURE: u32 = u32::from_be_bytes(*b"ACDS");
 
-/// Format audio minimal (float32 PCM), équivalent de CreateAudioMediaType pour le test.
+/// Minimal audio format (float32 PCM), equivalent of CreateAudioMediaType for the test.
 #[implement(IAudioMediaType)]
 struct MediaType {
     wfx: std::cell::UnsafeCell<WAVEFORMATEX>,
@@ -36,7 +36,7 @@ impl IAudioMediaType_Impl for MediaType_Impl {
         self.wfx.get()
     }
     fn GetUncompressedAudioFormat(&self, out: *mut UNCOMPRESSEDAUDIOFORMAT) -> windows::core::Result<()> {
-        // SAFETY: pointeur de sortie fourni par l'appelant.
+        // SAFETY: output pointer supplied by the caller.
         unsafe {
             *out = UNCOMPRESSEDAUDIOFORMAT {
                 guidFormatType: KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,
@@ -53,10 +53,10 @@ impl IAudioMediaType_Impl for MediaType_Impl {
 
 pub fn run(dll: &Path) -> Result<(), String> {
     fn e(what: &'static str) -> impl Fn(windows::core::Error) -> String { move |err| format!("{what} : {}", err.message()) }
-    // SAFETY: chargement d'une DLL locale et appels COM selon les contrats documentés de l'APO.
+    // SAFETY: loads a local DLL and makes COM calls following the APO's documented contracts.
     unsafe {
         let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        let module = LoadLibraryW(&HSTRING::from(dll.as_os_str())).map_err(e("Chargement de la DLL"))?;
+        let module = LoadLibraryW(&HSTRING::from(dll.as_os_str())).map_err(e("Loading the DLL"))?;
         let proc = GetProcAddress(module, PCSTR(b"DllGetClassObject\0".as_ptr())).ok_or("DllGetClassObject absent")?;
         let get: GetClassObject = std::mem::transmute(proc);
 
@@ -70,12 +70,12 @@ pub fn run(dll: &Path) -> Result<(), String> {
 
         let props = apo.GetRegistrationProperties().map_err(e("GetRegistrationProperties"))?;
         let name = String::from_utf16_lossy(&(*props).szFriendlyName);
-        println!("APO : {} (v{}.{}, flags {:#x})", name.trim_end_matches('\0'), (*props).u32MajorVersion, (*props).u32MinorVersion, (*props).Flags.0);
+        println!("APO: {} (v{}.{}, flags {:#x})", name.trim_end_matches('\0'), (*props).u32MajorVersion, (*props).u32MinorVersion, (*props).Flags.0);
         CoTaskMemFree(Some(props as *const c_void));
 
         apo.Initialize(&[]).map_err(e("Initialize"))?;
 
-        // Format du micro : float32 mono 48 kHz
+        // Mic format: float32 mono 48 kHz
         let wfx = WAVEFORMATEX {
             wFormatTag: WAVE_FORMAT_IEEE_FLOAT as u16,
             nChannels: 1,
@@ -88,11 +88,11 @@ pub fn run(dll: &Path) -> Result<(), String> {
         let media: IAudioMediaType = MediaType { wfx: std::cell::UnsafeCell::new(wfx), channels: 1, rate: 48_000 }.into();
         let accepted = apo.IsInputFormatSupported(&media, &media).map_err(e("IsInputFormatSupported"))?;
         let mut f = UNCOMPRESSEDAUDIOFORMAT::default();
-        accepted.GetUncompressedAudioFormat(&mut f).map_err(e("Format accepté"))?;
-        println!("Format accepté : float={} {} canal(aux) {} Hz", f.guidFormatType == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, f.dwSamplesPerFrame, f.fFramesPerSecond);
+        accepted.GetUncompressedAudioFormat(&mut f).map_err(e("Accepted format"))?;
+        println!("Accepted format: float={} {} channel(s) {} Hz", f.guidFormatType == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT, f.dwSamplesPerFrame, f.fFramesPerSecond);
 
         const FRAMES: u32 = 480;
-        const BLOCKS: usize = 500; // 5 s d'audio
+        const BLOCKS: usize = 500; // 5 s of audio
         let mut buffer = vec![0.0f32; FRAMES as usize];
         let desc = APO_CONNECTION_DESCRIPTOR {
             Type: APO_CONNECTION_BUFFER_TYPE_EXTERNAL,
@@ -104,7 +104,7 @@ pub fn run(dll: &Path) -> Result<(), String> {
         let pdesc: *const APO_CONNECTION_DESCRIPTOR = &desc;
         cfg.LockForProcess(&[pdesc], &[pdesc]).map_err(e("LockForProcess"))?;
 
-        // Bruit blanc pseudo-aléatoire (aucune voix) : DeepFilterNet doit l'atténuer fortement.
+        // Pseudo-random white noise (no voice): DeepFilterNet must attenuate it strongly.
         let mut seed = 0x1234_5678u32;
         let mut noise = move || {
             seed ^= seed << 13;
@@ -135,7 +135,7 @@ pub fn run(dll: &Path) -> Result<(), String> {
         let elapsed = started.elapsed();
         let audio = BLOCKS as f64 * FRAMES as f64 / 48_000.0;
         println!(
-            "DeepFilterNet : {:.1} s d'audio traitées en {} ms ({:.1} % d'un cœur), bruit {:.4} -> {:.4} ({:.1} dB)",
+            "DeepFilterNet: {:.1} s of audio processed in {} ms ({:.1} % of one core), noise {:.4} -> {:.4} ({:.1} dB)",
             audio,
             elapsed.as_millis(),
             elapsed.as_secs_f64() / audio * 100.0,

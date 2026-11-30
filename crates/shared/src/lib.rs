@@ -1,67 +1,67 @@
-//! Constantes et structures partagées entre l'APO (chargé par audiodg.exe) et l'application.
+//! Constants and structures shared by the APO (loaded by audiodg.exe) and the application.
 
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-/// CLSID COM de l'APO MicGarde.
+/// COM CLSID of the MicGarde APO.
 pub const APO_CLSID: u128 = 0xA39C4BCE_1BCD_4E46_A3CB_DC4AE4483785;
 pub const APO_CLSID_STR: &str = "{A39C4BCE-1BCD-4E46-A3CB-DC4AE4483785}";
 pub const APO_NAME: &str = "MicGarde Noise Suppression";
 pub const APO_COPYRIGHT: &str = "MicGarde contributors, MIT";
 
-/// Version du protocole APO ↔ appli : l'appli propose de mettre à jour un module plus ancien.
+/// APO ↔ app protocol version: the app offers to update an older module.
 pub const PROTOCOL: u32 = 3;
 
-/// Ancien dossier de journal de l'APO (protocole ≤ 2), supprimé à l'installation.
+/// Old APO log folder (protocol ≤ 2), removed on install.
 pub const LEGACY_DATA_DIR: &str = r"C:\ProgramData\MicGarde";
 
-/// Mémoire partagée de contrôle et événement « bloc audio disponible », créés par l'APO.
+/// Shared control memory and "audio block available" event, created by the APO.
 pub const CONTROL_NAME: &str = r"Global\MicGarde.Control.v2";
 pub const AUDIO_EVENT_NAME: &str = r"Global\MicGarde.Audio.v2";
 pub const CONTROL_MAGIC: u32 = u32::from_be_bytes(*b"MGC2");
 
-/// Limite d'atténuation par défaut (dB) ; 100 = sans limite.
+/// Default attenuation limit (dB); 100 = unlimited.
 pub const DEFAULT_ATTEN_DB: f32 = 24.0;
 
-/// Taille d'un bloc audio échangé (10 ms à 48 kHz) et nombre de blocs par anneau.
+/// Size of an exchanged audio block (10 ms at 48 kHz) and number of blocks per ring.
 pub const FRAME: usize = 480;
 pub const RING: usize = 16;
-/// Retard (en blocs) entre l'envoi d'un bloc au moteur externe et sa restitution.
+/// Delay (in blocks) between sending a block to the external engine and getting it back.
 pub const EXTERNAL_LAG: u32 = 2;
 
-/// Moteurs de réduction de bruit.
+/// Noise reduction engines.
 pub const ENGINE_DEEPFILTER: u32 = 0;
 pub const ENGINE_EXTERNAL: u32 = 1;
 
-/// Bloc de contrôle en mémoire partagée. Uniquement des atomiques : lisible et modifiable sans
-/// verrou depuis le thread temps réel d'audiodg et depuis l'application.
+/// Control block in shared memory. Atomics only: readable and writable without a
+/// lock from audiodg's real-time thread and from the application.
 ///
-/// - écrit par l'application : `enabled`, `atten_db`, `engine`, `external_beat`, `output`, `out_seq`
-/// - écrit par l'APO : `heartbeat`, `sample_rate`, `in_peak`, `out_peak`, `load`, `input`,
+/// - written by the application: `enabled`, `atten_db`, `engine`, `external_beat`, `output`, `out_seq`
+/// - written by the APO: `heartbeat`, `sample_rate`, `in_peak`, `out_peak`, `load`, `input`,
 ///   `in_seq`, `active_engine`, `misses`
 ///
-/// Échange audio : l'écrivain remplit le bloc `seq % RING` (Relaxed) puis publie `seq + 1`
-/// (Release) ; le lecteur lit le compteur (Acquire) avant les échantillons.
+/// Audio exchange: the writer fills block `seq % RING` (Relaxed) then publishes `seq + 1`
+/// (Release); the reader loads the counter (Acquire) before the samples.
 #[repr(C)]
 pub struct Control {
     pub magic: AtomicU32,
     pub enabled: AtomicU32,
     pub atten_db: AtomicU32,  // f32 (bits)
-    pub heartbeat: AtomicU32, // incrémenté à chaque bloc traité
+    pub heartbeat: AtomicU32, // incremented on every processed block
     pub sample_rate: AtomicU32,
-    pub in_peak: AtomicU32,  // f32 >= 0 (bits) : l'ordre des bits suit l'ordre des valeurs
+    pub in_peak: AtomicU32,  // f32 >= 0 (bits): bit order follows value order
     pub out_peak: AtomicU32, // idem
-    pub load: AtomicU32,     // f32 (bits) : temps de calcul / durée audio (DeepFilterNet)
-    /// Moteur demandé par l'appli (ENGINE_*) ; l'APO ne l'utilise que si `external_beat` avance.
+    pub load: AtomicU32,     // f32 (bits): compute time / audio duration (DeepFilterNet)
+    /// Engine requested by the app (ENGINE_*); the APO only uses it while `external_beat` advances.
     pub engine: AtomicU32,
     pub external_beat: AtomicU32,
-    /// Moteur réellement utilisé par l'APO (ENGINE_*).
+    /// Engine actually used by the APO (ENGINE_*).
     pub active_engine: AtomicU32,
-    /// Blocs que le moteur externe n'a pas rendus à temps (remplacés par le son brut).
+    /// Blocks the external engine did not return in time (replaced by the raw sound).
     pub misses: AtomicU32,
-    /// Intensité pour le moteur externe (0…1, bits f32).
+    /// Intensity for the external engine (0…1, f32 bits).
     pub intensity: AtomicU32,
-    /// Instance d'APO (un flux micro) propriétaire du canal externe, et son battement : un seul
-    /// flux à la fois envoie son audio à l'appli, les autres restent sur DeepFilterNet.
+    /// APO instance (one mic stream) that owns the external channel, and its heartbeat: only one
+    /// stream at a time sends its audio to the app, the others stay on DeepFilterNet.
     pub owner: AtomicU32,
     pub owner_beat: AtomicU32,
     pub in_seq: AtomicU32,
@@ -73,7 +73,7 @@ pub struct Control {
 impl Control {
     pub const SIZE: usize = std::mem::size_of::<Control>();
 
-    /// Valeurs par défaut au premier mappage (mémoire initialement à zéro) : réduction active.
+    /// Defaults on first mapping (memory starts zeroed): reduction enabled.
     pub fn init_if_new(&self) {
         if self.magic.compare_exchange(0, u32::MAX, Relaxed, Relaxed).is_ok() {
             self.enabled.store(1, Relaxed);
@@ -87,7 +87,7 @@ impl Control {
         self.enabled.load(Relaxed) != 0
     }
 
-    /// Valeur bornée : la mémoire partagée est modifiable par d'autres processus.
+    /// Clamped value: the shared memory can be modified by other processes.
     pub fn atten_db(&self) -> f32 {
         let v = f32::from_bits(self.atten_db.load(Relaxed));
         if v.is_finite() { v.clamp(0.0, 100.0) } else { DEFAULT_ATTEN_DB }
@@ -103,7 +103,7 @@ impl Control {
         self.out_peak.fetch_max(output.abs().to_bits(), Relaxed);
     }
 
-    /// Lit puis remet à zéro les crêtes (côté application).
+    /// Reads then resets the peaks (application side).
     pub fn take_peaks(&self) -> (f32, f32) {
         (f32::from_bits(self.in_peak.swap(0, Relaxed)), f32::from_bits(self.out_peak.swap(0, Relaxed)))
     }

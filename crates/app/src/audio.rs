@@ -1,7 +1,7 @@
-//! Pilotage des micros via Core Audio : liste, coupure, notifications.
-//! Toute erreur matérielle (micro débranché, pilote réinitialisé) détache le micro au lieu de
-//! planter ; le contrôleur le rattache ensuite. Les notifications arrivent sur des threads COM
-//! et sont transmises par `sink`, qui doit seulement les poster vers le thread UI.
+//! Microphone control through Core Audio: list, mute, notifications.
+//! Any hardware error (mic unplugged, driver reset) detaches the mic instead of
+//! crashing; the controller attaches it again later. Notifications arrive on COM threads
+//! and are forwarded through `sink`, which must only post them to the UI thread.
 
 use windows::core::{implement, Result, GUID, PCWSTR};
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
@@ -65,9 +65,9 @@ pub struct Audio {
     notifier: IMMNotificationClient,
     watcher: IAudioEndpointVolumeCallback,
     volume: Option<IAudioEndpointVolume>,
-    /// Crête du micro mesurée par Windows (n'avance que si une appli écoute le micro).
+    /// Mic peak measured by Windows (only moves while an app is listening to the mic).
     meter: Option<IAudioMeterInformation>,
-    /// Dernière erreur de connexion journalisée (évite de répéter le même message).
+    /// Last logged connection error (avoids repeating the same message).
     last_error: Option<String>,
     context: GUID,
     pub device_id: Option<String>,
@@ -75,7 +75,7 @@ pub struct Audio {
 }
 
 fn friendly_name(device: &IMMDevice) -> String {
-    // SAFETY: appels COM sur un périphérique valide ; la chaîne allouée est libérée.
+    // SAFETY: COM calls on a valid device; the allocated string is freed.
     unsafe {
         let result = (|| -> Result<String> {
             let store = device.OpenPropertyStore(STGM_READ)?;
@@ -90,7 +90,7 @@ fn friendly_name(device: &IMMDevice) -> String {
 }
 
 fn device_id(device: &IMMDevice) -> Result<String> {
-    // SAFETY: chaîne COM libérée après copie.
+    // SAFETY: COM string freed after copy.
     unsafe {
         let raw = device.GetId()?;
         let id = raw.to_string().unwrap_or_default();
@@ -101,7 +101,7 @@ fn device_id(device: &IMMDevice) -> Result<String> {
 
 impl Audio {
     pub fn new(sink: Sink) -> Result<Audio> {
-        // SAFETY: COM initialisé par l'appelant sur ce thread.
+        // SAFETY: COM initialized by the caller on this thread.
         unsafe {
             let enumerator: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
             let notifier: IMMNotificationClient = Notifier(sink).into();
@@ -121,7 +121,7 @@ impl Audio {
     }
 
     pub fn list(&self, flow: EDataFlow) -> Vec<Device> {
-        // SAFETY: énumération COM ; chaque périphérique est libéré à la fin de l'itération.
+        // SAFETY: COM enumeration; each device is released at the end of the iteration.
         unsafe {
             let Ok(collection) = self.enumerator.EnumAudioEndpoints(flow, DEVICE_STATE_ACTIVE) else { return Vec::new() };
             let count = collection.GetCount().unwrap_or(0);
@@ -143,15 +143,15 @@ impl Audio {
 
     pub fn attach(&mut self, id: &str) -> bool {
         self.detach();
-        // SAFETY: appels COM ; en cas d'échec on reste détaché.
+        // SAFETY: COM calls; on failure we stay detached.
         let result = unsafe {
             (|| -> std::result::Result<(IAudioEndpointVolume, Option<IAudioMeterInformation>, String), String> {
-                let device = self.enumerator.GetDevice(&windows::core::HSTRING::from(id)).map_err(|_| "micro absent de Windows".to_string())?;
+                let device = self.enumerator.GetDevice(&windows::core::HSTRING::from(id)).map_err(|_| "mic not present in Windows".to_string())?;
                 let state = device.GetState().map_err(|e| e.message())?;
                 if state != DEVICE_STATE_ACTIVE {
                     let why = match state {
-                        DEVICE_STATE_DISABLED => "désactivé dans Windows",
-                        DEVICE_STATE_UNPLUGGED => "débranché",
+                        DEVICE_STATE_DISABLED => "disabled in Windows",
+                        DEVICE_STATE_UNPLUGGED => "unplugged",
                         _ => "indisponible",
                     };
                     return Err(format!("« {} » {why}", friendly_name(&device)));
@@ -165,7 +165,7 @@ impl Audio {
         match result {
             Ok((volume, meter, name)) => {
                 if self.last_error.take().is_some() {
-                    log(&format!("Micro de nouveau disponible : {name}"));
+                    log(&format!("Mic available again: {name}"));
                 }
                 self.volume = Some(volume);
                 self.meter = meter;
@@ -174,9 +174,9 @@ impl Audio {
                 true
             }
             Err(e) => {
-                // Un micro débranché est retenté chaque seconde : on ne journalise que les changements.
+                // An unplugged mic is retried every second: only changes are logged.
                 if self.last_error.as_deref() != Some(e.as_str()) {
-                    log(&format!("Micro indisponible : {e}"));
+                    log(&format!("Mic unavailable: {e}"));
                     self.last_error = Some(e);
                 }
                 false
@@ -184,7 +184,7 @@ impl Audio {
         }
     }
 
-    /// Crête actuelle du micro (0…1), 0 si indisponible.
+    /// Current mic peak (0…1), 0 if unavailable.
     pub fn peak(&self) -> f32 {
         // SAFETY: appel COM simple.
         self.meter.as_ref().and_then(|m| unsafe { m.GetPeakValue() }.ok()).unwrap_or(0.0)
@@ -193,7 +193,7 @@ impl Audio {
     pub fn detach(&mut self) {
         self.meter = None;
         if let Some(volume) = self.volume.take() {
-            // SAFETY: désinscription du rappel enregistré dans attach().
+            // SAFETY: unregisters the callback registered in attach().
             unsafe {
                 let _ = volume.UnregisterControlChangeNotify(&self.watcher);
             }
@@ -214,7 +214,7 @@ impl Audio {
         }
     }
 
-    /// None : aucun micro utilisable.
+    /// None: no usable mic.
     pub fn muted(&mut self) -> Option<bool> {
         let volume = self.volume.as_ref()?;
         // SAFETY: appel COM simple.
@@ -233,7 +233,7 @@ impl Audio {
         match unsafe { volume.SetMute(muted, &self.context) } {
             Ok(()) => true,
             Err(e) => {
-                log(&format!("Changement d'état du micro impossible : {}", e.message()));
+                log(&format!("Could not change the mic state: {}", e.message()));
                 self.detach();
                 false
             }
@@ -244,7 +244,7 @@ impl Audio {
 impl Drop for Audio {
     fn drop(&mut self) {
         self.detach();
-        // SAFETY: désinscription du rappel enregistré dans new().
+        // SAFETY: unregisters the callback registered in new().
         unsafe {
             let _ = self.enumerator.UnregisterEndpointNotificationCallback(&self.notifier);
         }

@@ -1,6 +1,6 @@
-; Installateur MicGarde (Inno Setup 6) — compilé par build.ps1 :
+; MicGarde installer (Inno Setup 6), built by build.ps1:
 ;   ISCC.exe /DAppVersion=0.1.0 installer\MicGarde.iss
-; Produit dist\MicGarde-Setup-<version>.exe
+; Produces dist\MicGarde-Setup-<version>.exe
 
 #define AppName "MicGarde"
 #ifndef AppVersion
@@ -10,7 +10,7 @@
 #define AppUrl "https://github.com/Lucky12348/micgarde"
 
 [Setup]
-; Identifiant fixe : ne jamais le changer (Windows s'en sert pour les mises à jour et la désinstallation).
+; Fixed identifier: never change it (Windows uses it for updates and uninstalling).
 AppId={{DEACC882-867B-49E2-AD79-0056C5F5C404}
 AppName={#AppName}
 AppVersion={#AppVersion}
@@ -19,7 +19,7 @@ AppPublisher=Lucky12348
 AppPublisherURL={#AppUrl}
 AppSupportURL={#AppUrl}/issues
 AppUpdatesURL={#AppUrl}/releases
-; Program Files : dossier protégé, nécessaire pour la commande administrateur du module audio.
+; Program Files: protected folder, required for the audio module's administrator command.
 DefaultDirName={autopf}\{#AppName}
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -33,11 +33,11 @@ SetupIconFile=..\dist\MicGarde.ico
 UninstallDisplayIcon={app}\{#AppExe}
 UninstallDisplayName={#AppName}
 VersionInfoVersion={#AppVersion}
-VersionInfoDescription=Installateur de {#AppName}
+VersionInfoDescription={#AppName} installer
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
-; Ferme une version déjà en cours d'exécution depuis le dossier d'installation.
+; Closes a version already running from the install folder.
 CloseApplications=yes
 RestartApplications=no
 
@@ -58,19 +58,19 @@ Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Registry]
-; Le lancement avec Windows est créé par l'appli elle-même (premier lancement) ; on le retire ici.
+; The start-with-Windows entry is created by the app itself (first run); it is removed here.
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "MicGarde"; Flags: uninsdeletevalue
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallRun]
-; Retire le module audio (s'il est installé) et le lancement avec Windows.
+; Removes the audio module (if installed) and the start-with-Windows entry.
 Filename: "{app}\{#AppExe}"; Parameters: "uninstall-cleanup"; Flags: runhidden waituntilterminated; RunOnceId: "MicGardeCleanup"
 
 [Code]
-{ Arrête toute instance de MicGarde, y compris une copie lancée depuis un autre dossier :
-  sinon l'appli installée détecterait une instance existante et lui passerait la main. }
+{ Stops every MicGarde instance, including a copy started from another folder:
+  otherwise the installed app would detect an existing instance and hand over to it. }
 procedure StopMicGarde();
 var
   ResultCode: Integer;

@@ -1,9 +1,9 @@
-//! Icônes MicGarde dessinées à la volée (RGBA), nettes à toute taille, d'après la maquette
-//! « Tally » : carré arrondi de la couleur de l'état portant un micro.
-//! - en direct : carré vert signal, micro graphite ;
-//! - coupé : carré rouge, micro blanc barré ;
-//! - introuvable : contour ambre, point d'exclamation.
-//! Sert à la zone de notification, à la fenêtre, au .ico de l'exe (build.rs) et au badge.
+//! MicGarde icons drawn on the fly (RGBA), sharp at any size, after the "Tally"
+//! mockup: a rounded square in the state color carrying a microphone.
+//! - live: signal green square, graphite mic;
+//! - muted: red square, white struck-through mic;
+//! - not found: amber outline, exclamation mark.
+//! Used for the notification area, the window, the exe's .ico (build.rs) and the badge.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum MicState {
@@ -19,7 +19,7 @@ pub const WARN: Rgb = [0xF0, 0xB4, 0x4C];
 pub const INK: Rgb = [0x12, 0x13, 0x14];
 pub const WHITE: Rgb = [0xFF, 0xFF, 0xFF];
 
-// ---------------------------------------------------------------- géométrie (distances signées)
+// ---------------------------------------------------------------- geometry (signed distances)
 
 fn rounded_rect(x: f32, y: f32, x0: f32, y0: f32, w: f32, h: f32, r: f32) -> f32 {
     let (cx, cy, hw, hh) = (x0 + w / 2.0, y0 + h / 2.0, w / 2.0, h / 2.0);
@@ -34,7 +34,7 @@ fn segment(x: f32, y: f32, ax: f32, ay: f32, bx: f32, by: f32, half_width: f32) 
     ((px - dx * t).powi(2) + (py - dy * t).powi(2)).sqrt() - half_width
 }
 
-/// Moitié basse d'un cercle (support du micro), trait d'épaisseur 2 × half_width, bouts ronds.
+/// Lower half of a circle (mic stand), stroke 2 × half_width thick, round caps.
 fn lower_arc(x: f32, y: f32, cx: f32, cy: f32, radius: f32, half_width: f32) -> f32 {
     if y >= cy {
         (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - radius).abs() - half_width
@@ -45,7 +45,7 @@ fn lower_arc(x: f32, y: f32, cx: f32, cy: f32, radius: f32, half_width: f32) -> 
     }
 }
 
-/// Micro de la maquette sur une grille de 24 (symbole « i-mic »), barré si demandé.
+/// The mockup's mic on a 24 grid ("i-mic" symbol), struck through if requested.
 fn mic24(x: f32, y: f32, slashed: bool) -> f32 {
     let mut d = rounded_rect(x, y, 9.0, 2.5, 6.0, 11.5, 3.0);
     d = d.min(lower_arc(x, y, 12.0, 11.0, 6.5, 1.0));
@@ -53,19 +53,19 @@ fn mic24(x: f32, y: f32, slashed: bool) -> f32 {
     d = d.min(segment(x, y, 8.5, 21.0, 15.5, 21.0, 1.0));
     if slashed {
         let gap = segment(x, y, 3.5, 3.5, 20.5, 20.5, 2.6);
-        d = d.max(-gap); // détoure le micro autour de la barre
+        d = d.max(-gap); // cut the mic out around the strike
         d = d.min(segment(x, y, 3.5, 3.5, 20.5, 20.5, 1.0));
     }
     d
 }
 
-/// Rasterise une forme : `shape(x, y)` dans un repère de `units` unités → couverture 0…1.
+/// Rasterizes a shape: `shape(x, y)` in a frame of `units` units → coverage 0…1.
 fn coverage(size: u32, units: f32, shape: impl Fn(f32, f32) -> f32) -> Vec<f32> {
     let scale = units / size as f32;
     (0..size * size)
         .map(|i| {
             let (px, py) = ((i % size) as f32, (i / size) as f32);
-            // distance au centre du pixel, convertie en pixels : anticrénelage analytique
+            // distance to the pixel center, converted to pixels: analytic antialiasing
             let d = shape((px + 0.5) * scale, (py + 0.5) * scale) / scale;
             (0.5 - d).clamp(0.0, 1.0)
         })
@@ -83,7 +83,7 @@ fn compose(size: u32, layers: &[(Vec<f32>, Rgb)]) -> Vec<u8> {
             b = b * (1.0 - c) + col[2] as f32 * c;
             a = a * (1.0 - c) + c;
         }
-        // couleurs « droites » (non prémultipliées) attendues par les API d'icône
+        // "straight" (non premultiplied) colors expected by the icon APIs
         let k = if a > 0.0 { 1.0 / a } else { 0.0 };
         let px = &mut out[i * 4..i * 4 + 4];
         px[0] = (r * k).round().min(255.0) as u8;
@@ -94,10 +94,10 @@ fn compose(size: u32, layers: &[(Vec<f32>, Rgb)]) -> Vec<u8> {
     out
 }
 
-/// Icône d'état (RGBA non prémultiplié) `size`×`size`.
+/// State icon (non premultiplied RGBA) `size`×`size`.
 pub fn render(size: u32, state: MicState) -> Vec<u8> {
-    // Repère 16 (zone de notification) : le micro (repère 24) est réduit d'un facteur 1,7 et
-    // centré, comme dans la maquette (hauteur 2,5 → 13,5).
+    // 16 grid (notification area): the mic (24 grid) is scaled down by 1.7 and
+    // centered, as in the mockup (height 2.5 → 13.5).
     const K: f32 = 1.7;
     let mic = |x: f32, y: f32, slashed| mic24((x - 8.0) * K + 12.0, (y - 8.0) * K + 12.0, slashed) / K;
     match state {
@@ -116,7 +116,7 @@ pub fn render(size: u32, state: MicState) -> Vec<u8> {
     }
 }
 
-/// Micro seul (fond transparent) de la couleur voulue, pour le badge à l'écran.
+/// Mic alone (transparent background) in the requested color, for the on-screen badge.
 pub fn glyph(size: u32, color: Rgb, slashed: bool) -> Vec<u8> {
     compose(size, &[(coverage(size, 24.0, |x, y| mic24(x, y, slashed)), color)])
 }

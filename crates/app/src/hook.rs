@@ -1,14 +1,14 @@
-//! Raccourcis clavier globaux (WH_KEYBOARD_LL) sur un thread dédié avec sa propre boucle de
-//! messages : même si l'interface est occupée, Windows ne retire pas le hook pour lenteur.
+//! Global keyboard shortcuts (WH_KEYBOARD_LL) on a dedicated thread with its own message
+//! loop: even if the UI is busy, Windows does not remove the hook for being slow.
 //!
-//! - touches de bascule et de push-to-talk : **jamais consommées**, elles continuent d'agir
-//!   dans l'appli au premier plan (ex. F2 = renommer dans l'Explorateur) ;
-//! - mode capture : la prochaine touche (hors modificateurs) est renvoyée puis consommée,
-//!   pour configurer un raccourci depuis la fenêtre sans dépendre du clavier de l'UI.
+//! - toggle and push-to-talk keys are **never swallowed**: they keep working
+//!   in the foreground app (e.g. F2 = rename in File Explorer);
+//! - capture mode: the next key (modifiers excluded) is reported then swallowed,
+//!   to set a shortcut from the window without relying on the UI's keyboard handling.
 //!
-//! Windows n'appelle pas ce hook tant qu'une fenêtre de notre propre processus est au premier
-//! plan : la fenêtre transmet alors ses propres événements clavier à [`handle_key`], qui
-//! applique exactement la même logique (et le même état, d'où aucune double bascule).
+//! Windows does not call this hook while a window of our own process is in the
+//! foreground: the window then forwards its own key events to [`handle_key`], which
+//! applies exactly the same logic (and the same state, so a press never toggles twice).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
@@ -25,7 +25,7 @@ pub enum HookEvent {
     Toggle,
     PttDown,
     PttUp,
-    /// Touche capturée (code virtuel, modificateurs).
+    /// Captured key (virtual key code, modifiers).
     Captured(u32, u32),
 }
 
@@ -35,7 +35,7 @@ static PTT_VK: AtomicU32 = AtomicU32::new(0);
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 static TOGGLE_DOWN: AtomicBool = AtomicBool::new(false);
 static PTT_DOWN: AtomicBool = AtomicBool::new(false);
-/// Touche qui vient d'être capturée : ses répétitions et son relâchement sont ignorés.
+/// Key that was just captured: its repeats and its release are ignored.
 static SUPPRESS_VK: AtomicU32 = AtomicU32::new(0);
 static THREAD_ID: AtomicU32 = AtomicU32::new(0);
 static SINK: std::sync::OnceLock<fn(HookEvent)> = std::sync::OnceLock::new();
@@ -60,7 +60,7 @@ pub fn reset_ptt() {
 }
 
 pub fn is_key_down(vk: u32) -> bool {
-    // SAFETY: lecture d'état clavier sans effet de bord.
+    // SAFETY: reads keyboard state, no side effect.
     unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }
 }
 
@@ -83,8 +83,8 @@ fn emit(event: HookEvent) {
     }
 }
 
-/// Traite une touche, depuis le hook global ou depuis la fenêtre quand elle a le focus.
-/// Renvoie `true` si la touche doit être consommée (uniquement en mode capture).
+/// Handles a key, from the global hook or from the window when it has focus.
+/// Returns `true` if the key must be swallowed (capture mode only).
 pub fn handle_key(vk: u32, down: bool) -> bool {
     let up = !down;
     let suppressed = SUPPRESS_VK.load(Relaxed);
@@ -95,7 +95,7 @@ pub fn handle_key(vk: u32, down: bool) -> bool {
         return true;
     }
     if CAPTURING.load(Relaxed) {
-        // Raccourcis globaux suspendus pendant la capture.
+        // Global shortcuts are suspended during capture.
         if down && !is_modifier(vk) {
             CAPTURING.store(false, Relaxed);
             SUPPRESS_VK.store(vk, Relaxed);
@@ -103,7 +103,7 @@ pub fn handle_key(vk: u32, down: bool) -> bool {
             return true;
         }
     } else if vk == TOGGLE_VK.load(Relaxed) {
-        // La répétition automatique (touche maintenue) ne rebascule pas.
+        // Auto-repeat (key held down) does not toggle again.
         if down && !TOGGLE_DOWN.load(Relaxed) && current_mods() == TOGGLE_MODS.load(Relaxed) {
             TOGGLE_DOWN.store(true, Relaxed);
             emit(HookEvent::Toggle);
@@ -133,16 +133,16 @@ unsafe extern "system" fn callback(code: i32, wparam: WPARAM, lparam: LPARAM) ->
     CallNextHookEx(None, code, wparam, lparam)
 }
 
-/// Démarre le thread du hook. `sink` est appelé depuis ce thread : il doit seulement transmettre.
+/// Starts the hook thread. `sink` is called from that thread: it must only forward.
 pub fn start(sink: fn(HookEvent)) -> bool {
     let _ = SINK.set(sink);
     let (tx, rx) = std::sync::mpsc::channel();
     let spawned = std::thread::Builder::new().name("micgarde-hook".into()).spawn(move || {
-        // SAFETY: hook installé et retiré sur ce thread, qui pompe ses messages.
+        // SAFETY: hook installed and removed on this thread, which pumps its messages.
         unsafe {
             THREAD_ID.store(GetCurrentThreadId(), Relaxed);
             let mut msg = MSG::default();
-            let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE); // crée la file de messages
+            let _ = PeekMessageW(&mut msg, None, WM_USER, WM_USER, PM_NOREMOVE); // creates the message queue
             let module = GetModuleHandleW(None).ok();
             let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(callback), module.map(Into::into), 0);
             let _ = tx.send(hook.is_ok());
@@ -160,7 +160,7 @@ pub fn start(sink: fn(HookEvent)) -> bool {
 pub fn stop() {
     let id = THREAD_ID.load(Relaxed);
     if id != 0 {
-        // SAFETY: simple message posté au thread du hook.
+        // SAFETY: plain message posted to the hook thread.
         unsafe {
             let _ = PostThreadMessageW(id, WM_QUIT, WPARAM(0), LPARAM(0));
         }

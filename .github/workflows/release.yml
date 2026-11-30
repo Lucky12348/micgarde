@@ -1,6 +1,6 @@
-# Publication : pousser une étiquette « v0.1.0 » (même numéro que Cargo.toml) compile l'appli
-# et l'installateur, puis crée un BROUILLON de version GitHub avec les fichiers joints.
-# Le brouillon est à relire et publier à la main depuis l'onglet « Releases ».
+# Publishing: pushing a "v0.1.0" tag (same number as Cargo.toml) builds the app and the
+# installer, then creates a DRAFT GitHub release with the files attached.
+# Review the draft and publish it by hand from the "Releases" tab.
 name: Release
 
 on:
@@ -17,20 +17,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Vérifier que l'étiquette correspond à la version
+      - name: Check that the tag matches the version
         if: startsWith(github.ref, 'refs/tags/')
         shell: pwsh
         run: |
           $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          if ("v$version" -ne "${{ github.ref_name }}") { throw "Étiquette ${{ github.ref_name }} ≠ version Cargo.toml ($version)" }
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} ≠ Cargo.toml version ($version)" }
 
-      - name: Rust (toolchain GNU, comme en local)
+      - name: Rust (GNU toolchain, same as local builds)
         shell: pwsh
         run: |
           rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
           rustup default stable-x86_64-pc-windows-gnu
 
-      - name: MinGW-w64 et Inno Setup
+      - name: MinGW-w64 and Inno Setup
         shell: pwsh
         run: |
           choco install mingw innosetup -y --no-progress
@@ -38,11 +38,11 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Compiler l'appli et l'installateur
+      - name: Build the app and the installer
         shell: pwsh
         run: ./build.ps1
 
-      - name: Empreintes SHA-256
+      - name: SHA-256 checksums
         shell: pwsh
         run: |
           Get-ChildItem dist\MicGarde.exe, dist\MicGarde-Setup-*.exe |
@@ -50,7 +50,7 @@ jobs:
             Out-File dist\SHA256SUMS.txt -Encoding ascii
           Get-Content dist\SHA256SUMS.txt
 
-      - name: Brouillon de version
+      - name: Draft release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
@@ -61,7 +61,7 @@ jobs:
             dist/MicGarde.exe
             dist/SHA256SUMS.txt
 
-      - name: Fichiers (lancement manuel)
+      - name: Files (manual run)
         if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         uses: actions/upload-artifact@v4
         with:

@@ -1,4 +1,4 @@
-//! Format audio float32 proposé au moteur quand il demande un format que l'APO ne traite pas.
+//! Float32 audio format offered to the engine when it asks for a format the APO does not handle.
 
 use std::cell::UnsafeCell;
 
@@ -38,9 +38,9 @@ impl IAudioMediaType_Impl for FloatFormat_Impl {
 
     fn IsEqual(&self, other: Ref<IAudioMediaType>) -> Result<u32> {
         let mut f = UNCOMPRESSEDAUDIOFORMAT::default();
-        // SAFETY: appel COM sur l'interface fournie ; f est local.
+        // SAFETY: COM call on the supplied interface; f is local.
         unsafe { other.ok()?.GetUncompressedAudioFormat(&mut f)? };
-        // AUDIOMEDIATYPE_EQUAL_FORMAT_TYPES | _DATA | _USER_DATA quand tout correspond
+        // AUDIOMEDIATYPE_EQUAL_FORMAT_TYPES | _DATA | _USER_DATA when everything matches
         let same = f.guidFormatType == KSDATAFORMAT_SUBTYPE_IEEE_FLOAT
             && f.dwSamplesPerFrame == self.channels
             && f.dwBytesPerSampleContainer == 4
@@ -53,7 +53,7 @@ impl IAudioMediaType_Impl for FloatFormat_Impl {
     }
 
     fn GetUncompressedAudioFormat(&self, out: *mut UNCOMPRESSEDAUDIOFORMAT) -> Result<()> {
-        // SAFETY: pointeur de sortie fourni par l'appelant.
+        // SAFETY: output pointer supplied by the caller.
         unsafe {
             *out = UNCOMPRESSEDAUDIOFORMAT {
                 guidFormatType: KSDATAFORMAT_SUBTYPE_IEEE_FLOAT,

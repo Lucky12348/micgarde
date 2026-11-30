@@ -1,13 +1,13 @@
-//! Objet COM de l'APO, écrit à la main pour supporter l'**agrégation** (exigée par audiodg).
+//! COM object of the APO, hand-written to support **aggregation** (required by audiodg).
 //!
-//! Règles COM appliquées :
-//! - l'IUnknown « non délégant » (champ `unknown`) gère le compteur de références de l'objet ;
-//! - les autres interfaces délèguent QueryInterface/AddRef/Release à l'objet extérieur
-//!   (`outer`), qui est l'objet lui-même quand il n'y a pas d'agrégation ;
-//! - en agrégation, la création ne peut demander que IID_IUnknown.
+//! COM rules applied:
+//! - the "non-delegating" IUnknown (field `unknown`) owns the object's reference count;
+//! - the other interfaces delegate QueryInterface/AddRef/Release to the outer object
+//!   (`outer`), which is the object itself when there is no aggregation;
+//! - when aggregated, creation may only request IID_IUnknown.
 //!
-//! Chaque point d'entrée est protégé par catch_unwind : une panique ne doit jamais remonter
-//! dans audiodg (elle couperait tout le son de Windows).
+//! Every entry point is wrapped in catch_unwind: a panic must never unwind
+//! into audiodg (it would cut all Windows audio).
 
 use std::ffi::c_void;
 use std::mem::offset_of;
@@ -48,7 +48,7 @@ unsafe fn outer_vtbl(outer: *mut c_void) -> &'static IUnknown_Vtbl {
     &**(outer as *mut *const IUnknown_Vtbl)
 }
 
-// ---------------------------------------------------------------- IUnknown délégant
+// ---------------------------------------------------------------- delegating IUnknown
 
 macro_rules! delegating_unknown {
     ($field:ident) => {{
@@ -68,7 +68,7 @@ macro_rules! delegating_unknown {
     }};
 }
 
-// ---------------------------------------------------------------- IUnknown non délégant
+// ---------------------------------------------------------------- non-delegating IUnknown
 
 unsafe extern "system" fn inner_query_interface(this: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
     if iid.is_null() || out.is_null() {
@@ -92,7 +92,7 @@ unsafe extern "system" fn inner_query_interface(this: *mut c_void, iid: *const G
         return E_NOINTERFACE;
     };
     let ptr = base.add(field) as *mut c_void;
-    // AddRef via l'interface renvoyée : non délégant pour IUnknown, délégant (extérieur) sinon.
+    // AddRef through the returned interface: non-delegating for IUnknown, delegating (outer) otherwise.
     ((**(ptr as *mut *const IUnknown_Vtbl)).AddRef)(ptr);
     *out = ptr;
     S_OK
@@ -255,10 +255,10 @@ static CONFIG_VTBL: IAudioProcessingObjectConfiguration_Vtbl = IAudioProcessingO
 
 static EFFECTS_VTBL: IAudioSystemEffects_Vtbl = IAudioSystemEffects_Vtbl { base__: delegating_unknown!(effects) };
 
-// ---------------------------------------------------------------- création
+// ---------------------------------------------------------------- creation
 
-/// Crée l'APO. `outer` non nul = agrégation : seul IID_IUnknown peut alors être demandé et
-/// l'appelant reçoit l'IUnknown non délégant.
+/// Creates the APO. Non-null `outer` = aggregation: only IID_IUnknown may then be requested and
+/// the caller receives the non-delegating IUnknown.
 pub unsafe fn create(outer: *mut c_void, iid: *const GUID, out: *mut *mut c_void) -> HRESULT {
     if iid.is_null() || out.is_null() {
         return E_POINTER;
@@ -279,9 +279,9 @@ pub unsafe fn create(outer: *mut c_void, iid: *const GUID, out: *mut *mut c_void
     }));
     let inner = (obj as *mut u8).add(offset_of!(ApoObject, unknown)) as *mut c_void;
     if outer.is_null() {
-        (*obj).outer = inner; // sans agrégation, l'objet se contrôle lui-même
+        (*obj).outer = inner; // without aggregation, the object controls itself
     }
-    // QI non délégant (+1), puis on relâche la référence de création.
+    // Non-delegating QI (+1), then release the creation reference.
     let hr = inner_query_interface(inner, iid, out);
     inner_release(inner);
     hr

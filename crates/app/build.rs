@@ -1,5 +1,5 @@
-//! Compile l'interface Slint, intègre la DLL de l'APO dans l'exécutable et génère l'icône (.ico)
-//! et les métadonnées Windows de l'exe.
+//! Compiles the Slint UI, embeds the APO DLL into the executable and generates the icon (.ico)
+//! and the exe's Windows metadata.
 
 use std::path::{Path, PathBuf};
 
@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 #[path = "src/icon.rs"]
 mod icon;
 
-/// Fichier .ico (images BMP 32 bits) à partir du dessin de src/icon.rs.
+/// .ico file (32-bit BMP images) from the drawing in src/icon.rs.
 fn write_ico(path: &Path) {
     let sizes = [16u32, 24, 32, 48, 64, 256];
     let images: Vec<Vec<u8>> = sizes
@@ -48,23 +48,23 @@ fn write_ico(path: &Path) {
     for img in images {
         ico.extend(img);
     }
-    std::fs::write(path, ico).expect("écriture du .ico");
+    std::fs::write(path, ico).expect("writing the .ico");
 }
 
 fn main() {
-    slint_build::compile("ui/app.slint").expect("compilation de l'interface Slint");
+    slint_build::compile("ui/app.slint").expect("compiling the Slint UI");
 
-    // La DLL de l'APO est compilée avant l'appli (build.ps1) dans le même dossier de profil.
+    // The APO DLL is built before the app (build.ps1) into the same profile folder.
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
-    // OUT_DIR = target/<profil>/build/<paquet>/out : le dossier de profil est le parent de « build ».
+    // OUT_DIR = target/<profile>/build/<package>/out: the profile folder is the parent of "build".
     let profile_dir = out
         .ancestors()
         .find(|p| p.file_name().is_some_and(|n| n == "build"))
         .and_then(Path::parent)
-        .expect("dossier de profil introuvable");
+        .expect("profile folder not found");
     let dll = profile_dir.join("micgarde_apo.dll");
     if !dll.exists() {
-        panic!("{} introuvable : compile d'abord l'APO (cargo build --release -p micgarde-apo, ou build.ps1)", dll.display());
+        panic!("{} not found: build the APO first (cargo build --release -p micgarde-apo, or build.ps1)", dll.display());
     }
     println!("cargo:rerun-if-changed={}", dll.display());
     println!("cargo:rustc-env=MICGARDE_APO_DLL={}", dll.display());
@@ -75,7 +75,7 @@ fn main() {
     let mut res = winresource::WindowsResource::new();
     res.set_icon(ico.to_str().unwrap())
         .set("ProductName", "MicGarde")
-        .set("FileDescription", "MicGarde - micro et reduction de bruit")
+        .set("FileDescription", "MicGarde - mic mute and noise reduction")
         .set("LegalCopyright", "MIT - MicGarde contributors");
-    res.compile().expect("ressources Windows (windres doit être dans le PATH)");
+    res.compile().expect("Windows resources (windres must be on PATH)");
 }

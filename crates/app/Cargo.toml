@@ -1,6 +1,6 @@
 [package]
 name = "micgarde"
-description = "Coupure du micro et réduction de bruit DeepFilterNet intégrée au micro (APO)"
+description = "Mic mute and DeepFilterNet noise reduction built into the microphone (APO)"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -13,7 +13,7 @@ windows-core.workspace = true
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tray-icon = "0.27"
-# ~1.19 : la fonctionnalité unstable-winit-030 impose de figer la version mineure.
+# ~1.19: the unstable-winit-030 feature requires pinning the minor version.
 slint = { version = "~1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "raw-window-handle-06", "unstable-winit-030"] }
 raw-window-handle = "0.6"
 windows = { workspace = true, features = [

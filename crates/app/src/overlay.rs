@@ -1,13 +1,13 @@
-//! Badge à l'écran : fenêtre Win32 toujours au premier plan, transparente aux clics, qui ne
-//! prend jamais le focus et n'apparaît pas dans la barre des tâches.
+//! On-screen badge: a Win32 window that is always on top, click-through, never
+//! takes focus and does not appear in the taskbar.
 //!
-//! Rendu en transparence par pixel (UpdateLayeredWindow) : la forme est dessinée par MicGarde
-//! (distances signées, anticrénelées), le texte par GDI en IBM Plex Sans Condensed Bold
-//! chargée en mémoire. Styles de la maquette : étiquette, icône seule, barre, cadre ; rouge
-//! « MICRO COUPÉ » ou vert « EN DIRECT ».
+//! Per-pixel transparency (UpdateLayeredWindow): MicGarde draws the shape itself
+//! (antialiased signed distances), GDI draws the text with IBM Plex Sans Condensed Bold
+//! loaded in memory. Mockup styles: label, icon only, bar, frame; red
+//! "MUTED" or green "LIVE".
 //!
-//! La fenêtre reçoit aussi les événements système utiles au contrôleur : verrouillage de
-//! session, sortie de veille, changement d'écran.
+//! The window also receives the system events the controller needs: session
+//! lock, resume from sleep, display change.
 
 use std::cell::Cell;
 
@@ -61,7 +61,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
 
-// ---------------------------------------------------------------- toile BGRA prémultipliée
+// ---------------------------------------------------------------- premultiplied BGRA canvas
 
 struct Canvas {
     w: i32,
@@ -81,7 +81,7 @@ impl Canvas {
         Canvas { w, h, px: vec![0; (w * h * 4) as usize] }
     }
 
-    /// Mélange « par-dessus » d'une couleur avec une couverture 0…1.
+    /// "Over" blending of a color with a 0…1 coverage.
     fn blend(&mut self, x: i32, y: i32, color: Rgb, alpha: f32) {
         if x < 0 || y < 0 || x >= self.w || y >= self.h || alpha <= 0.0 {
             return;
@@ -105,11 +105,11 @@ impl Canvas {
         }
     }
 
-    /// Fond arrondi avec contour intérieur noir à 50 % (spécification du badge).
+    /// Rounded background with a 50 % black inner outline (badge spec).
     fn pill(&mut self, x0: f32, y0: f32, w: f32, h: f32, r: f32, fill: Rgb, s: f32) {
         let b = s.max(1.0);
         self.rounded_rect(x0, y0, w, h, r, fill);
-        // contour intérieur d'1 px (à l'échelle) : noir mélangé à 50 % sur le fond
+        // 1 px inner outline (scaled): black blended at 50 % over the background
         for y in (y0 as i32).max(0)..((y0 + h).ceil() as i32).min(self.h) {
             for x in (x0 as i32).max(0)..((x0 + w).ceil() as i32).min(self.w) {
                 let d = rounded_rect_sd(x as f32 + 0.5, y as f32 + 0.5, x0, y0, w, h, r);
@@ -133,8 +133,8 @@ impl Canvas {
 
 // ---------------------------------------------------------------- texte GDI → couverture
 
-/// Rend `text` en blanc sur noir avec GDI (lissage en niveaux de gris) et renvoie la
-/// couverture par pixel, avec la largeur et la hauteur du texte.
+/// Renders `text` white on black with GDI (grayscale smoothing) and returns the
+/// per-pixel coverage, with the text width and height.
 unsafe fn text_coverage(text: &str, px_size: i32, spacing: i32) -> (Vec<f32>, i32, i32) {
     let screen = GetDC(None);
     let dc = CreateCompatibleDC(Some(screen));
@@ -179,7 +179,7 @@ unsafe fn text_coverage(text: &str, px_size: i32, spacing: i32) -> (Vec<f32>, i3
     (coverage, w, h)
 }
 
-// ---------------------------------------------------------------- fenêtre
+// ---------------------------------------------------------------- window
 
 pub struct Overlay {
     hwnd: HWND,
@@ -188,13 +188,13 @@ pub struct Overlay {
 }
 
 fn scale() -> f32 {
-    // SAFETY: lecture du DPI système, sans effet de bord.
+    // SAFETY: reads the system DPI, no side effect.
     unsafe { GetDpiForSystem() as f32 / 96.0 }
 }
 
 fn rect_of(work_area: bool) -> RECT {
     let mut r = RECT::default();
-    // SAFETY: lecture de paramètres système dans une structure locale.
+    // SAFETY: reads system parameters into a local structure.
     unsafe {
         if work_area {
             let _ = SystemParametersInfoW(SPI_GETWORKAREA, 0, Some(&mut r as *mut _ as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
@@ -209,8 +209,8 @@ fn rect_of(work_area: bool) -> RECT {
 impl Overlay {
     pub fn new(sink: fn(SystemEvent)) -> Option<Overlay> {
         let _ = SINK.set(sink);
-        // SAFETY: création d'une fenêtre Win32 sur le thread UI (qui pompe déjà les messages) ;
-        // la police est copiée par Windows et reste disponible pour ce processus.
+        // SAFETY: creates a Win32 window on the UI thread (which already pumps messages);
+        // Windows copies the font, which stays available to this process.
         unsafe {
             let mut count = 0u32;
             let _ = AddFontMemResourceEx(FONT.as_ptr() as *const _, FONT.len() as u32, None, &mut count);
@@ -237,7 +237,7 @@ impl Overlay {
         }
     }
 
-    /// Affiche (ou met à jour) le badge ; ne redessine que si l'apparence a changé.
+    /// Shows (or updates) the badge; only redraws if the appearance changed.
     pub fn show(&self, badge: Badge) {
         if badge.style == BadgeStyle::None {
             return self.hide();
@@ -247,8 +247,8 @@ impl Overlay {
             self.push(&canvas, x, y);
             self.current.set(Some(badge));
         }
-        // SAFETY: fenêtre créée par new(), manipulée sur le même thread. Réaffirme le premier
-        // plan (un jeu ou une autre fenêtre « topmost » a pu passer devant).
+        // SAFETY: window created by new(), used on the same thread. Reasserts the
+        // topmost position (a game or another "topmost" window may have come in front).
         unsafe {
             let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
@@ -257,20 +257,20 @@ impl Overlay {
 
     pub fn hide(&self) {
         if self.visible.replace(false) {
-            // SAFETY: fenêtre créée par new().
+            // SAFETY: window created by new().
             unsafe {
                 let _ = ShowWindow(self.hwnd, SW_HIDE);
             }
         }
     }
 
-    /// L'écran a changé : forcer un nouveau rendu au prochain affichage.
+    /// The display changed: force a new render on the next show.
     pub fn invalidate(&self) {
         self.current.set(None);
     }
 
     fn push(&self, canvas: &Canvas, x: i32, y: i32) {
-        // SAFETY: DIB local rempli depuis la toile, libéré après UpdateLayeredWindow.
+        // SAFETY: local DIB filled from the canvas, freed after UpdateLayeredWindow.
         unsafe {
             let screen = GetDC(None);
             let dc = CreateCompatibleDC(Some(screen));
@@ -288,7 +288,7 @@ impl Overlay {
             let mut bits = std::ptr::null_mut();
             let dib = CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0);
             if dib.is_err() || bits.is_null() {
-                crate::settings::log(&format!("Badge : DIB {}×{} impossible", canvas.w, canvas.h));
+                crate::settings::log(&format!("Badge: could not create a {}×{} DIB", canvas.w, canvas.h));
             }
             if let (Ok(bmp), false) = (dib, bits.is_null()) {
                 std::ptr::copy_nonoverlapping(canvas.px.as_ptr(), bits as *mut u8, canvas.px.len());
@@ -306,7 +306,7 @@ impl Overlay {
                     ULW_ALPHA,
                 );
                 if let Err(e) = result {
-                    crate::settings::log(&format!("Badge : affichage impossible ({}×{} en {x},{y}) : {}", canvas.w, canvas.h, e.message()));
+                    crate::settings::log(&format!("Badge: could not show it ({}×{} at {x},{y}): {}", canvas.w, canvas.h, e.message()));
                 }
                 SelectObject(dc, old);
                 let _ = DeleteObject(bmp.into());
@@ -317,10 +317,10 @@ impl Overlay {
     }
 }
 
-/// Étiquette : icône + texte dans une pastille (aussi utilisée pour l'onglet de la barre).
+/// Label: icon + text in a tag (also used for the bar's tab).
 fn label_parts(badge: Badge, s: f32, text_px: f32, icon_px: f32) -> (Vec<f32>, i32, i32, Vec<u8>, u32) {
-    let text = if badge.live { "EN DIRECT" } else { "MICRO COUPÉ" };
-    // SAFETY: rendu GDI hors écran, ressources libérées dans la fonction.
+    let text = if badge.live { "LIVE" } else { "MUTED" };
+    // SAFETY: offscreen GDI rendering, resources freed within the function.
     let (cov, tw, th) = unsafe { text_coverage(text, (text_px * s).round() as i32, (text_px * 0.06 * s).round() as i32) };
     let icon_size = (icon_px * s).round() as u32;
     let ink = if badge.live { icon::INK } else { icon::WHITE };
@@ -335,7 +335,7 @@ fn draw_text(c: &mut Canvas, cov: &[f32], tw: i32, th: i32, x0: i32, y0: i32, co
     }
 }
 
-/// Dessine le badge ; renvoie la toile et sa position à l'écran.
+/// Draws the badge; returns the canvas and its on-screen position.
 fn render(badge: Badge) -> (Canvas, i32, i32) {
     let s = scale();
     let fill = if badge.live { icon::LIVE } else { icon::MUTE };
@@ -371,7 +371,7 @@ fn render(badge: Badge) -> (Canvas, i32, i32) {
             let w = (screen.right - screen.left) as f32;
             let mut c = Canvas::new(w as i32, tab_h as i32);
             let r = px(6.0);
-            // barre pleine largeur + onglet centré arrondi seulement côté intérieur
+            // full-width bar + centered tab rounded only on the inner side
             let (bar_y, tab_y) = if top { (0.0, -r) } else { (tab_h - bar_h, 0.0) };
             c.rounded_rect(0.0, bar_y, w, bar_h, 0.0, fill);
             let tab_x = ((w - tab_w) / 2.0).round();
@@ -404,7 +404,7 @@ fn render(badge: Badge) -> (Canvas, i32, i32) {
     }
 }
 
-/// Position d'un badge de taille w×h dans la zone de travail (hors barre des tâches).
+/// Position of a w×h badge in the work area (excluding the taskbar).
 fn place(p: Position, w: i32, h: i32, margin: i32) -> (i32, i32) {
     let area = rect_of(true);
     let x = match p {

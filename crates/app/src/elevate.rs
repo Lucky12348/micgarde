@@ -1,4 +1,4 @@
-//! Relance de MicGarde avec les droits administrateur (fenêtre UAC) pour une sous-commande.
+//! Relaunches MicGarde with administrator rights (UAC prompt) for a subcommand.
 
 use windows::core::{w, HSTRING};
 use windows::Win32::Foundation::{CloseHandle, WAIT_OBJECT_0};
@@ -6,7 +6,7 @@ use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject,
 use windows::Win32::UI::Shell::{ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW};
 use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
-/// Lance `micgarde.exe <args>` en administrateur et attend la fin. À appeler hors du thread UI.
+/// Runs `micgarde.exe <args>` as administrator and waits for it. Call off the UI thread.
 pub fn run(args: &[&str]) -> Result<(), String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let params = args.iter().map(|a| format!("\"{a}\"")).collect::<Vec<_>>().join(" ");
@@ -21,19 +21,19 @@ pub fn run(args: &[&str]) -> Result<(), String> {
         nShow: SW_HIDE.0,
         ..Default::default()
     };
-    // SAFETY: structure initialisée, chaînes vivantes pendant l'appel ; handle fermé à la fin.
+    // SAFETY: initialized structure, strings alive during the call; handle closed at the end.
     unsafe {
-        ShellExecuteExW(&mut info).map_err(|_| "Autorisation administrateur refusée".to_string())?;
+        ShellExecuteExW(&mut info).map_err(|_| "Administrator permission denied".to_string())?;
         if info.hProcess.is_invalid() {
-            return Err("Processus administrateur introuvable".into());
+            return Err("Administrator process not found".into());
         }
         let waited = WaitForSingleObject(info.hProcess, INFINITE);
         let mut code = 1u32;
         let _ = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);
         if waited != WAIT_OBJECT_0 {
-            return Err("Attente du processus administrateur interrompue".into());
+            return Err("Waiting for the administrator process was interrupted".into());
         }
-        if code == 0 { Ok(()) } else { Err(format!("Échec (code {code}) : voir %APPDATA%\\MicGarde\\micgarde.log")) }
+        if code == 0 { Ok(()) } else { Err(format!("Failed (code {code}): see %APPDATA%\\MicGarde\\micgarde.log")) }
     }
 }

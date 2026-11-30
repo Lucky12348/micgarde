@@ -1,4 +1,4 @@
-//! Bips de changement d'état, générés en mémoire (aucun fichier .wav) et joués sans bloquer.
+//! State change beeps, generated in memory (no .wav file) and played without blocking.
 
 use std::sync::OnceLock;
 
@@ -8,7 +8,7 @@ use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFA
 fn tone(frequency: f32, seconds: f32) -> Vec<u8> {
     const RATE: u32 = 44_100;
     let samples = (RATE as f32 * seconds) as u32;
-    let fade = RATE / 200; // 5 ms de fondu pour éviter les clics
+    let fade = RATE / 200; // 5 ms fade to avoid clicks
     let mut w = Vec::with_capacity(44 + samples as usize * 2);
     w.extend_from_slice(b"RIFF");
     w.extend_from_slice(&(36 + samples * 2).to_le_bytes());
@@ -33,10 +33,10 @@ fn tone(frequency: f32, seconds: f32) -> Vec<u8> {
 static ON: OnceLock<Vec<u8>> = OnceLock::new();
 static OFF: OnceLock<Vec<u8>> = OnceLock::new();
 
-/// Aigu = micro ouvert, grave = micro coupé.
+/// High pitch = mic live, low pitch = mic muted.
 pub fn play(muted: bool) {
     let data = if muted { OFF.get_or_init(|| tone(330.0, 0.14)) } else { ON.get_or_init(|| tone(880.0, 0.09)) };
-    // SAFETY: le tampon est 'static (OnceLock) donc reste valide pendant la lecture asynchrone.
+    // SAFETY: the buffer is 'static (OnceLock) so it stays valid during asynchronous playback.
     unsafe {
         let _ = PlaySoundW(PCWSTR(data.as_ptr() as *const u16), None, SND_MEMORY | SND_ASYNC | SND_NODEFAULT);
     }
