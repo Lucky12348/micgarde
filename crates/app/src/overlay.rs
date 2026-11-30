@@ -44,6 +44,8 @@ pub struct Badge {
     pub style: BadgeStyle,
     pub position: Position,
     pub live: bool,
+    /// "MUTED" / "LIVE" in the app language.
+    pub text: &'static str,
 }
 
 static SINK: std::sync::OnceLock<fn(SystemEvent)> = std::sync::OnceLock::new();
@@ -326,7 +328,7 @@ impl Overlay {
 
 /// Label: icon + text in a tag (also used for the bar's tab).
 fn label_parts(badge: Badge, s: f32, text_px: f32, icon_px: f32) -> (Vec<f32>, i32, i32, Vec<u8>, u32) {
-    let text = if badge.live { "LIVE" } else { "MUTED" };
+    let text = badge.text;
     // SAFETY: offscreen GDI rendering, resources freed within the function.
     let (cov, tw, th) = unsafe { text_coverage(text, (text_px * s).round() as i32, (text_px * 0.06 * s).round() as i32) };
     let icon_size = (icon_px * s).round() as u32;

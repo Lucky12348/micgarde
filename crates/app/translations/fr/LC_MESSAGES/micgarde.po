@@ -1,0 +1,346 @@
+# French translation of the MicGarde interface (texts from the mockup's FR / EN table).
+# Bundled into the executable by build.rs (Slint bundled translations, no context).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: fr\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+
+msgid "{}%"
+msgstr "{} %"
+
+msgid "{} dB"
+msgstr "{} dB"
+
+msgid "Off"
+msgstr "Désactivée"
+
+msgid "Ready · no app is listening to the mic"
+msgstr "Prête · aucune appli n'écoute le micro"
+
+msgid "Active · {}% CPU · 48 kHz"
+msgstr "Active · {} % CPU · 48 kHz"
+
+msgid "Active · NVIDIA RTX · 48 kHz"
+msgstr "Active · NVIDIA RTX · 48 kHz"
+
+msgid "{} kHz: not processed (48 kHz required)"
+msgstr "{} kHz : non traitée (48 kHz requis)"
+
+msgid "Inactive · no mic"
+msgstr "Inactive · aucun micro"
+
+msgid "Top left"
+msgstr "En haut à gauche"
+
+msgid "Top center"
+msgstr "En haut au centre"
+
+msgid "Top right"
+msgstr "En haut à droite"
+
+msgid "Bottom left"
+msgstr "En bas à gauche"
+
+msgid "Bottom center"
+msgstr "En bas au centre"
+
+msgid "Bottom right"
+msgstr "En bas à droite"
+
+msgid "top left"
+msgstr "haut gauche"
+
+msgid "top center"
+msgstr "haut centre"
+
+msgid "top right"
+msgstr "haut droite"
+
+msgid "bottom left"
+msgstr "bas gauche"
+
+msgid "bottom center"
+msgstr "bas centre"
+
+msgid "bottom right"
+msgstr "bas droite"
+
+msgid "None"
+msgstr "Aucun"
+
+msgid "Label"
+msgstr "Étiquette"
+
+msgid "Icon only"
+msgstr "Icône seule"
+
+msgid "Bar"
+msgstr "Barre"
+
+msgid "Frame"
+msgstr "Cadre"
+
+msgid "On the CPU, inside the audio module."
+msgstr "Sur le processeur, dans le module audio."
+
+msgid "Starting…"
+msgstr "Démarrage…"
+
+msgid "Idle: starts as soon as an app uses the mic."
+msgstr "En veille : se lance dès qu'une appli utilise le micro."
+
+msgid "Loading on the graphics card…"
+msgstr "Chargement sur la carte graphique…"
+
+msgid "Running on the graphics card."
+msgstr "Actif sur la carte graphique."
+
+msgid "Ready · no app is listening to the mic."
+msgstr "Prêt · aucune appli n'écoute le micro."
+
+msgid "Error: {}. DeepFilterNet takes over."
+msgstr "Erreur : {}. DeepFilterNet prend le relais."
+
+msgid "NVIDIA engine not found. DeepFilterNet takes over."
+msgstr "Moteur NVIDIA introuvable. DeepFilterNet prend le relais."
+
+msgid "Mic"
+msgstr "Micro"
+
+msgid "Settings"
+msgstr "Réglages"
+
+msgid "LIVE"
+msgstr "EN DIRECT"
+
+msgid "MUTED"
+msgstr "COUPÉ"
+
+msgid "NOT FOUND"
+msgstr "INTROUVABLE"
+
+msgid "Plug the mic back in or pick another one"
+msgstr "Rebranche le micro ou choisis-en un autre"
+
+msgid "Click to mute"
+msgstr "Clic pour couper"
+
+msgid "Click to unmute"
+msgstr "Clic pour réactiver"
+
+msgid "Click or"
+msgstr "Clic ou"
+
+msgid "to mute"
+msgstr "pour couper"
+
+msgid "to unmute"
+msgstr "pour réactiver"
+
+msgid "unplugged"
+msgstr "débranché"
+
+msgid "Raw"
+msgstr "Brut"
+
+msgid "Clean"
+msgstr "Nettoyé"
+
+msgid "muted"
+msgstr "coupé"
+
+msgid "Turn on noise reduction"
+msgstr "Active la réduction de bruit"
+
+msgid "Discord, OBS and your games get your voice without the background noise. Only needed once."
+msgstr "Discord, OBS et tes jeux reçoivent ta voix sans le bruit de fond. À faire une seule fois."
+
+msgid "Install"
+msgstr "Installer"
+
+msgid "Later"
+msgstr "Plus tard"
+
+msgid "Windows will ask for administrator permission."
+msgstr "Windows demandera l'accord administrateur."
+
+msgid "Noise reduction"
+msgstr "Réduction de bruit"
+
+msgid "Not installed on this PC."
+msgstr "Non installée sur ce PC."
+
+msgid "Installing…"
+msgstr "Installation…"
+
+msgid "Accept the Windows prompt to continue."
+msgstr "Accepte la demande de Windows pour continuer."
+
+msgid "Strength"
+msgstr "Intensité"
+
+msgid "Installed on “{}”, not on this mic."
+msgstr "Installée sur « {} », pas sur ce micro."
+
+msgid "A new version of the audio module is available."
+msgstr "Une nouvelle version du module audio est disponible."
+
+msgid "Move to this mic"
+msgstr "Déplacer sur ce micro"
+
+msgid "Update"
+msgstr "Mettre à jour"
+
+msgid "Installation failed: {}"
+msgstr "L'installation a échoué : {}"
+
+msgid "Retry"
+msgstr "Réessayer"
+
+msgid "Details"
+msgstr "Détails"
+
+msgid "Audio module installed"
+msgstr "Module audio installé"
+
+msgid "Module on another mic"
+msgstr "Module sur un autre micro"
+
+msgid "Module: error"
+msgstr "Module : erreur"
+
+msgid "Module update available"
+msgstr "Mise à jour du module disponible"
+
+msgid "Noise reduction not installed"
+msgstr "Réduction de bruit non installée"
+
+msgid "Shortcuts"
+msgstr "Raccourcis"
+
+msgid "Mute / unmute"
+msgstr "Couper / réactiver"
+
+msgid "Push-to-talk"
+msgstr "Push-to-talk"
+
+msgid "Esc: cancel · Backspace: disable"
+msgstr "Échap : annuler · Retour arrière : désactiver"
+
+msgid "Appearance"
+msgstr "Apparence"
+
+msgid "Theme"
+msgstr "Thème"
+
+msgid "Dark"
+msgstr "Sombre"
+
+msgid "Light"
+msgstr "Clair"
+
+msgid "System"
+msgstr "Système"
+
+msgid "Language"
+msgstr "Langue"
+
+msgid "Behaviour"
+msgstr "Comportement"
+
+msgid "Beep on every change"
+msgstr "Bip à chaque changement"
+
+msgid "Start muted"
+msgstr "Démarrer micro coupé"
+
+msgid "Launch with Windows"
+msgstr "Lancer avec Windows"
+
+msgid "On-screen badge"
+msgstr "Badge à l'écran"
+
+msgid "Style"
+msgstr "Style"
+
+msgid "Nothing shows on screen"
+msgstr "Rien ne s'affiche à l'écran"
+
+msgid "Icon + “MUTED”"
+msgstr "Icône + « MICRO COUPÉ »"
+
+msgid "28 px square, the most discreet"
+msgstr "Carré de 28 px, le plus discret"
+
+msgid "Strip on the top or bottom edge"
+msgstr "Bande sur le bord haut ou bas"
+
+msgid "Line around the screen"
+msgstr "Liseré autour de l'écran"
+
+msgid "Position"
+msgstr "Position"
+
+msgid "No badge"
+msgstr "Aucun badge"
+
+msgid "Top or bottom edge"
+msgstr "Bord haut ou bas"
+
+msgid "Icon in one of the 4 corners"
+msgstr "Icône dans l'un des 4 coins"
+
+msgid "4 corners, top or bottom center"
+msgstr "4 coins, haut ou bas au centre"
+
+msgid "Also show when live"
+msgstr "Afficher aussi en direct"
+
+msgid "Green badge while the mic is open"
+msgstr "Badge vert quand le micro est ouvert"
+
+msgid "Noise reduction engine"
+msgstr "Moteur de réduction de bruit"
+
+msgid "Engine"
+msgstr "Moteur"
+
+msgid "On the CPU · works on every PC"
+msgstr "Sur le processeur · fonctionne sur tous les PC"
+
+msgid "NVIDIA Broadcast quality · on the RTX graphics card"
+msgstr "Qualité NVIDIA Broadcast · sur la carte graphique RTX"
+
+msgid "Requires an NVIDIA RTX card"
+msgstr "Nécessite une carte NVIDIA RTX"
+
+msgid "NVIDIA engine to install (free)"
+msgstr "Moteur NVIDIA à installer (gratuit)"
+
+msgid "Install the NVIDIA engine"
+msgstr "Installer le moteur NVIDIA"
+
+msgid "Download “Audio Effects” for your RTX series (20, 30, 40 or 50) from the NVIDIA page, install it, then restart MicGarde."
+msgstr "Télécharge « Audio Effects » pour ta série RTX (20, 30, 40 ou 50) sur la page NVIDIA, installe-le, puis relance MicGarde."
+
+msgid "Open the NVIDIA page"
+msgstr "Ouvrir la page NVIDIA"
+
+msgid "Audio module"
+msgstr "Module audio"
+
+msgid "Installed on another mic"
+msgstr "Installé sur un autre micro"
+
+msgid "Installed on this PC"
+msgstr "Installé sur ce PC"
+
+msgid "Remove"
+msgstr "Retirer"
+
+msgid "Press a key…"
+msgstr "Appuie sur une touche…"
+
+msgid "Disabled"
+msgstr "Désactivé"

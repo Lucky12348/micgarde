@@ -52,7 +52,13 @@ fn write_ico(path: &Path) {
 }
 
 fn main() {
-    slint_build::compile("ui/app.slint").expect("compiling the Slint UI");
+    // French is bundled into the executable (translations/fr/LC_MESSAGES/micgarde.po);
+    // English is the source language of the `@tr` strings.
+    let config = slint_build::CompilerConfiguration::new()
+        .with_bundled_translations("translations")
+        .with_default_translation_context(slint_build::DefaultTranslationContext::None);
+    slint_build::compile_with_config("ui/app.slint", config).expect("compiling the Slint UI");
+    println!("cargo:rerun-if-changed=translations");
 
     // The APO DLL is built before the app (build.ps1) into the same profile folder.
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());

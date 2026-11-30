@@ -104,6 +104,7 @@ fn write_png(path: &Path, buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>) 
 
 pub fn run(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    for (lang, suffix) in [("fr", "fr"), ("", "en")] {
     for dark in [true, false] {
         let gallery = Gallery::new().map_err(|e| e.to_string())?;
         gallery.global::<Theme>().set_dark(dark);
@@ -111,13 +112,15 @@ pub fn run(dir: &Path) -> Result<(), String> {
         gallery.show().map_err(|e| e.to_string())?;
         let shot = gallery.window().take_snapshot().map_err(|e| e.to_string())?;
         let _ = gallery.hide();
-        let file = dir.join(format!("components-{}.png", if dark { "dark" } else { "light" }));
+        let file = dir.join(format!("components-{}-{suffix}.png", if dark { "dark" } else { "light" }));
         write_png(&file, &shot)?;
         println!("{}", file.display());
 
         for (name, setup) in SCENES {
             let ui = MainWindow::new().map_err(|e| e.to_string())?;
             ui.global::<Theme>().set_dark(dark);
+            slint::select_bundled_translation(lang).map_err(|e| format!("{e:?}"))?;
+            ui.set_language(if lang == "fr" { 0 } else { 1 });
             base(&ui);
             setup(&ui);
             // Off screen: the window must exist for the renderer, but never shows up.
@@ -125,10 +128,11 @@ pub fn run(dir: &Path) -> Result<(), String> {
             ui.show().map_err(|e| e.to_string())?;
             let shot = ui.window().take_snapshot().map_err(|e| e.to_string())?;
             let _ = ui.hide();
-            let file = dir.join(format!("{name}-{}.png", if dark { "dark" } else { "light" }));
+            let file = dir.join(format!("{name}-{}-{suffix}.png", if dark { "dark" } else { "light" }));
             write_png(&file, &shot)?;
             println!("{}", file.display());
         }
+    }
     }
     Ok(())
 }

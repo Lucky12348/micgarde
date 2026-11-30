@@ -28,6 +28,7 @@ use crate::icon::{self, MicState};
 use crate::overlay::{Badge, Overlay, SystemEvent};
 use crate::settings::{key_name, log, BadgeStyle, Engine, Language, Position, Settings, ThemeChoice};
 use crate::tray::{self, Tray};
+use crate::i18n::{self, tr};
 use crate::{apo_setup, autostart, beep, elevate, theme, MainWindow, Theme};
 
 const GITHUB: &str = "https://github.com/Lucky12348/micgarde";
@@ -234,6 +235,7 @@ impl Controller {
             c.want_muted = c.audio.muted().unwrap_or(false);
         }
         c.apply_theme();
+        c.apply_language();
         c.refresh_devices();
         c.ensure_attached_and_apply();
         c.tick.start(TimerMode::Repeated, Duration::from_secs(1), || post(Event::Tick));
@@ -359,7 +361,12 @@ impl Controller {
                 self.refresh();
             }
             UiAction::OpenGithub => open_url(GITHUB),
-            UiAction::SetLanguage(i) => self.update(|s| s.language = if i == 0 { Language::French } else { Language::English }),
+            UiAction::SetLanguage(i) => {
+                self.settings.language = if i == 0 { Language::French } else { Language::English };
+                self.settings.save();
+                self.apply_language();
+                self.refresh();
+            }
             UiAction::OpenLog => open_url(&crate::settings::folder().join("micgarde.log").to_string_lossy()),
             UiAction::Minimize => {
                 if let Some(ui) = self.ui.upgrade() {
@@ -411,6 +418,20 @@ impl Controller {
         if let Some(ui) = self.ui.upgrade() {
             ui.global::<Theme>().set_dark(theme::is_dark(self.settings.theme));
             ui.set_theme_choice(ThemeChoice::ALL.iter().position(|t| *t == self.settings.theme).unwrap_or(0) as i32);
+        }
+    }
+
+    /// Applies the UI language everywhere (window, notification menu, badge); no restart.
+    fn apply_language(&mut self) {
+        let lang = self.settings.language;
+        if let Err(e) = slint::select_bundled_translation(if lang == Language::French { "fr" } else { "" }) {
+            log(&format!("Language: {e:?}"));
+        }
+        if let Some(tray) = &mut self.tray {
+            tray.set_language(lang);
+        }
+        if let Some(o) = &self.overlay {
+            o.invalidate();
         }
     }
 
@@ -592,7 +613,7 @@ impl Controller {
             return (Module::Installing, String::new());
         }
         if let Some(e) = &self.module_error {
-            return (Module::Error, e.clone());
+            return (Module::Error, i18n::module_error(self.settings.language, e));
         }
         let installed = apo_setup::read_installed_endpoint();
         let current = self.settings.device_id.as_deref().and_then(|id| apo_setup::endpoint_key(id).ok());
@@ -697,14 +718,15 @@ impl Controller {
             Some(false) => MicState::Live,
             None => MicState::Missing,
         };
-        let name = self.audio.device_name.clone().or(self.settings.device_name.clone()).unwrap_or_else(|| "No mic".into());
-        let toggle = key_name(self.settings.toggle_key, self.settings.toggle_mods);
+        let lang = self.settings.language;
+        let name = self.audio.device_name.clone().or(self.settings.device_name.clone()).unwrap_or_else(|| tr(lang, "No mic").into());
+        let toggle = key_name(self.settings.toggle_key, self.settings.toggle_mods, lang);
 
         if let Some(tray) = &mut self.tray {
             let label = match state {
-                MicState::Live => "live",
-                MicState::Muted => "muted",
-                MicState::Missing => "not found",
+                MicState::Live => tr(lang, "live"),
+                MicState::Muted => tr(lang, "muted"),
+                MicState::Missing => tr(lang, "not found"),
             };
             let key = if self.settings.toggle_key == 0 { String::new() } else { toggle.clone() };
             tray.update(state, &format!("MicGarde — {name}: {label}"), self.settings.noise_enabled, &key);
@@ -714,7 +736,9 @@ impl Controller {
             let s = &self.settings;
             let show = s.badge_style != BadgeStyle::None && (state == MicState::Muted || (state == MicState::Live && s.badge_live));
             if show {
-                o.show(Badge { style: s.badge_style, position: s.badge_style.fit(s.badge_position), live: state == MicState::Live });
+                let live = state == MicState::Live;
+                let text = tr(lang, if live { "LIVE" } else { "MUTED" });
+                o.show(Badge { style: s.badge_style, position: s.badge_style.fit(s.badge_position), live, text });
             } else {
                 o.hide();
             }
@@ -742,7 +766,7 @@ impl Controller {
             ModelRc::new(VecModel::from(parts))
         };
         ui.set_toggle_keys(keys(self.settings.toggle_key, toggle));
-        ui.set_ptt_keys(keys(self.settings.ptt_key, key_name(self.settings.ptt_key, 0)));
+        ui.set_ptt_keys(keys(self.settings.ptt_key, key_name(self.settings.ptt_key, 0, lang)));
         ui.set_capturing(match self.capture {
             Capture::None => 0,
             Capture::Toggle => 1,

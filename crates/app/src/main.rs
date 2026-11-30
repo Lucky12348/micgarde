@@ -14,6 +14,7 @@ mod controller;
 mod elevate;
 mod engine;
 mod hook;
+mod i18n;
 mod icon;
 mod overlay;
 mod settings;

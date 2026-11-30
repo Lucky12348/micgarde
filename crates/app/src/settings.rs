@@ -231,36 +231,37 @@ impl Settings {
     }
 }
 
-/// Readable name of a key (Windows virtual key code).
-pub fn key_name(vk: u32, mods: u32) -> String {
+/// Readable name of a key (Windows virtual key code), in the UI language.
+pub fn key_name(vk: u32, mods: u32, lang: Language) -> String {
+    use crate::i18n::tr;
     if vk == 0 {
         return "—".into();
     }
     let mut parts: Vec<String> = Vec::new();
     for (bit, name) in [(MOD_CTRL, "CTRL"), (MOD_ALT, "ALT"), (MOD_SHIFT, "SHIFT"), (MOD_WIN, "WIN")] {
         if mods & bit != 0 {
-            parts.push(name.into());
+            parts.push(tr(lang, name).into());
         }
     }
     let key = match vk {
         0x70..=0x87 => format!("F{}", vk - 0x6F),
         0x30..=0x39 | 0x41..=0x5A => char::from_u32(vk).map(String::from).unwrap_or_default(),
         0x60..=0x69 => format!("NUM{}", vk - 0x60),
-        0x20 => "SPACE".into(),
+        0x20 => tr(lang, "SPACE").into(),
         0x09 => "TAB".into(),
-        0x14 => "CAPS LOCK".into(),
+        0x14 => tr(lang, "CAPS LOCK").into(),
         0x13 => "PAUSE".into(),
-        0x91 => "SCROLL LOCK".into(),
-        0x2D => "INS".into(),
-        0x24 => "HOME".into(),
-        0x23 => "END".into(),
-        0x21 => "PG UP".into(),
-        0x22 => "PG DN".into(),
-        0x05 => "MOUSE 4".into(),
-        0x06 => "MOUSE 5".into(),
-        0x04 => "MIDDLE CLICK".into(),
+        0x91 => tr(lang, "SCROLL LOCK").into(),
+        0x2D => tr(lang, "INS").into(),
+        0x24 => tr(lang, "HOME").into(),
+        0x23 => tr(lang, "END").into(),
+        0x21 => tr(lang, "PG UP").into(),
+        0x22 => tr(lang, "PG DN").into(),
+        0x05 => tr(lang, "MOUSE 4").into(),
+        0x06 => tr(lang, "MOUSE 5").into(),
+        0x04 => tr(lang, "MIDDLE CLICK").into(),
         0xC0 => "²".into(),
-        _ => format!("KEY {vk:#04X}"),
+        _ => format!("{} {vk:#04X}", tr(lang, "KEY")),
     };
     parts.push(key);
     parts.join("+")
