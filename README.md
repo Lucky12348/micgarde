@@ -13,7 +13,7 @@ One executable, no virtual cable, no graphics card required, no subscription.
 - **Push-to-talk** (F3 by default): the mic is open while the key is held down.
 - **Noise reduction** right *inside* the mic: Discord, OBS, games, browsers… every app
   receives the cleaned-up voice, with no setting on their side. Two engines to choose from
-  (Settings › Noise reduction engine):
+  (engine link at the bottom of the noise reduction section, in the Mic tab):
   - **DeepFilterNet3**: on the CPU, works on every PC (default engine);
   - **NVIDIA RTX**: the technology behind NVIDIA Broadcast, on an RTX 20 to 50 card. Requires
     NVIDIA's free "Audio Effects" package ([download page](https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/)),
@@ -63,8 +63,8 @@ confirmation ("More info › Run anyway").
 2. In the **Mic** tab, noise reduction section → **Install** (UAC prompt; the sound cuts out for ~2 s).
 3. Set the strength with the slider.
 
-To remove everything: **Remove** in the noise reduction section, turn off "Start with Windows",
-then uninstall the app.
+To remove everything: **Remove** in the engine view (engine link of the noise reduction
+section), turn off "Launch with Windows", then uninstall the app.
 
 Known limitations:
 - a mic set to a sample rate other than 48 kHz: the sound passes through unprocessed;
@@ -86,6 +86,11 @@ matching tag (`git tag v0.1.0` then `git push origin v0.1.0`). The GitHub Action
 the checksums; review it and publish it.
 
 Diagnostics: `MicGarde.exe status` (live module state), `MicGarde.exe set on|off|<dB>`.
+
+UI check: `MicGarde.exe ui-snapshot <folder>` renders every screen state of the design
+(dark / light, French / English), the components board, the tray icons and the badges to PNG.
+UI texts are English in `crates/app/ui/*.slint`; the French catalog is
+`crates/app/translations/fr/LC_MESSAGES/micgarde.po`.
 
 ## Code layout
 
