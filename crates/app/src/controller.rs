@@ -1,0 +1,779 @@
+//! Cœur de l'application, sur le thread UI. Modèle d'état :
+//!   want_muted = intention de l'utilisateur (bascule) ;
+//!   ptt_held   = touche push-to-talk maintenue ;
+//!   état appliqué au micro = want_muted && !ptt_held.
+//! Si une autre appli change l'état du micro, on adopte ce nouvel état (pas de combat).
+//! À chaque (re)connexion du micro, l'intention est réappliquée.
+//!
+//! Tous les événements (hook clavier, Core Audio, icône, fenêtre, système) arrivent par
+//! `post()`, qui les sérialise sur le thread UI : aucune réentrance possible.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
+
+use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode, VecModel};
+use windows::core::{w, HSTRING};
+use windows::Win32::Media::Audio::eCapture;
+use windows::Win32::UI::Shell::ShellExecuteW;
+use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+
+use crate::afx::{self, Unavailable};
+use crate::audio::{Audio, AudioEvent, Device};
+use crate::control_client::ControlView;
+use crate::engine::{EngineStatus, ExternalEngine};
+use crate::hook::{self, HookEvent};
+use crate::icon::{self, MicState};
+use crate::overlay::{Badge, Overlay, SystemEvent};
+use crate::settings::{key_name, log, BadgeStyle, Engine, Position, Settings};
+use crate::tray::{self, Tray};
+use crate::{apo_setup, autostart, beep, elevate, MainWindow};
+
+const GITHUB: &str = "https://github.com/Lucky12348/micgarde";
+const NVIDIA_DOWNLOAD: &str = "https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/";
+/// Délai sans utilisation du micro avant de libérer le moteur NVIDIA.
+const ENGINE_IDLE: Duration = Duration::from_secs(60);
+const VK_BACK: u32 = 0x08;
+const VK_ESCAPE: u32 = 0x1B;
+
+#[derive(Debug)]
+pub enum Event {
+    Hook(HookEvent),
+    Audio(AudioEvent),
+    System(SystemEvent),
+    Menu(String),
+    ShowWindow,
+    WindowHidden,
+    Tick,
+    MeterTick,
+    PttWatchdog,
+    ModuleDone(Result<(), String>),
+    Ui(UiAction),
+}
+
+#[derive(Debug)]
+pub enum UiAction {
+    ToggleMute,
+    SelectDevice(usize),
+    CaptureToggle,
+    CapturePtt,
+    SetNoise(bool),
+    SetStep(i32),
+    StepReleased,
+    InstallModule,
+    UninstallModule,
+    DismissOnboarding,
+    Beeps(bool),
+    StartMuted(bool),
+    Autostart(bool),
+    BadgeStyle(usize),
+    BadgePosition(usize),
+    BadgeLive(bool),
+    OpenGithub,
+    SetEngine(usize),
+    DownloadNvidia,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Capture {
+    None,
+    Toggle,
+    Ptt,
+}
+
+/// État du module audio (même numérotation que l'interface).
+#[derive(Clone, Copy, PartialEq)]
+enum Module {
+    Absent = 0,
+    Installing = 1,
+    Ready = 2,
+    Active = 3,
+    OtherMic = 4,
+    Error = 5,
+    Outdated = 6,
+}
+
+thread_local! {
+    static CONTROLLER: RefCell<Option<Controller>> = const { RefCell::new(None) };
+}
+
+/// Poste un événement vers le thread UI (appelable depuis n'importe quel thread).
+pub fn post(event: Event) {
+    let _ = slint::invoke_from_event_loop(move || {
+        CONTROLLER.with(|c| {
+            if let Some(controller) = c.borrow_mut().as_mut() {
+                controller.handle(event);
+            }
+        })
+    });
+}
+
+pub fn install(controller: Controller) {
+    CONTROLLER.with(|c| *c.borrow_mut() = Some(controller));
+}
+
+pub fn shutdown() {
+    CONTROLLER.with(|c| c.borrow_mut().take());
+}
+
+// ---------------------------------------------------------------- intensité et niveaux
+
+/// Crans du curseur : 0…9 → 6…60 dB par pas de 6 ; 10 → sans limite (Max).
+fn step_to_db(step: i32) -> f32 {
+    if step >= 10 { 100.0 } else { 6.0 + 6.0 * step.max(0) as f32 }
+}
+
+fn db_to_step(db: f32) -> i32 {
+    if db >= 100.0 { 10 } else { (((db - 6.0) / 6.0).round() as i32).clamp(0, 9) }
+}
+
+/// Intensité du moteur NVIDIA (0…1) pour un cran : 10 % au premier cran, 100 % à Max.
+fn step_to_ratio(step: i32) -> f32 {
+    0.1 + 0.09 * step.clamp(0, 10) as f32
+}
+
+fn ratio_to_step(ratio: f32) -> i32 {
+    (((ratio - 0.1) / 0.09).round() as i32).clamp(0, 10)
+}
+
+fn step_label(step: i32, engine: Engine) -> String {
+    match (step >= 10, engine) {
+        (true, _) => "Max".into(),
+        (false, Engine::DeepFilter) => format!("{:.0} dB", step_to_db(step)),
+        (false, Engine::Nvidia) => format!("{:.0} %", step_to_ratio(step) * 100.0),
+    }
+}
+
+fn open_url(url: &str) {
+    // SAFETY: ouverture d'une URL constante par le shell.
+    unsafe {
+        ShellExecuteW(None, w!("open"), &HSTRING::from(url), None, None, SW_SHOWNORMAL);
+    }
+}
+
+/// Crête linéaire → 0…1 sur l'échelle -60…0 dBFS.
+fn meter_level(peak: f32) -> f32 {
+    if peak <= 0.001 { 0.0 } else { ((20.0 * peak.log10() + 60.0) / 60.0).clamp(0.0, 1.0) }
+}
+
+fn meter_db(peak: f32) -> String {
+    if peak <= 0.001 { "—".into() } else { format!("−{:.0} dB", (-20.0 * peak.log10()).max(0.0)) }
+}
+
+fn state_image(state: MicState) -> Image {
+    let rgba = icon::render(64, state);
+    Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, 64, 64))
+}
+
+pub struct Controller {
+    ui: slint::Weak<MainWindow>,
+    settings: Settings,
+    audio: Audio,
+    overlay: Option<Overlay>,
+    tray: Option<Tray>,
+    want_muted: bool,
+    ptt_held: bool,
+    capture: Capture,
+    control: Option<ControlView>,
+    last_heartbeat: u32,
+    apo_active: bool,
+    module_busy: bool,
+    module_error: Option<String>,
+    devices: Vec<Device>,
+    device_model: Rc<VecModel<SharedString>>,
+    window_state: Option<MicState>,
+    /// Moteur NVIDIA en cours (ou en échec, pour afficher la raison) ; None = DeepFilterNet.
+    external: Option<ExternalEngine>,
+    nvidia_gpu: bool,
+    /// Dernière fois qu'une appli utilisait le micro (module actif) : le moteur NVIDIA est
+    /// libéré après ENGINE_IDLE sans utilisation, pour rendre ses ~350 Mo de mémoire.
+    last_stream: Option<std::time::Instant>,
+    tick: Timer,
+    meter_timer: Timer,
+    ptt_timer: Timer,
+}
+
+impl Controller {
+    pub fn new(ui: &MainWindow, audio: Audio, overlay: Option<Overlay>, tray: Option<Tray>) -> Controller {
+        let (settings, first_run) = Settings::load();
+        if first_run {
+            autostart::set(true);
+            settings.save();
+        } else {
+            autostart::repair();
+        }
+        let device_model = Rc::new(VecModel::default());
+        ui.set_devices(ModelRc::from(device_model.clone()));
+        ui.set_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
+
+        let mut c = Controller {
+            ui: ui.as_weak(),
+            want_muted: true,
+            settings,
+            audio,
+            overlay,
+            tray,
+            ptt_held: false,
+            capture: Capture::None,
+            control: None,
+            last_heartbeat: 0,
+            apo_active: false,
+            module_busy: false,
+            module_error: None,
+            devices: Vec::new(),
+            device_model,
+            window_state: None,
+            external: None,
+            nvidia_gpu: afx::nvidia_gpu_present(),
+            last_stream: None,
+            tick: Timer::default(),
+            meter_timer: Timer::default(),
+            ptt_timer: Timer::default(),
+        };
+        hook::configure(c.settings.toggle_key, c.settings.toggle_mods, c.settings.ptt_key);
+        if !c.settings.start_muted && c.attach_configured() {
+            c.want_muted = c.audio.muted().unwrap_or(false);
+        }
+        c.refresh_devices();
+        c.ensure_attached_and_apply();
+        c.tick.start(TimerMode::Repeated, Duration::from_secs(1), || post(Event::Tick));
+        log(&format!("Démarrage : micro {:?}", c.audio.device_name));
+        c
+    }
+
+    pub fn handle(&mut self, event: Event) {
+        match event {
+            Event::Hook(HookEvent::Toggle) => self.toggle(),
+            Event::Hook(HookEvent::PttDown) => self.ptt_press(),
+            Event::Hook(HookEvent::PttUp) => self.ptt_release(),
+            Event::Hook(HookEvent::Captured(vk, mods)) => self.captured(vk, mods),
+            Event::Audio(AudioEvent::MuteChanged) => self.sync_from_device(),
+            Event::Audio(AudioEvent::DevicesChanged) => self.devices_changed(),
+            Event::System(SystemEvent::Lock) => {
+                hook::reset_ptt();
+                self.ptt_release();
+            }
+            Event::System(SystemEvent::Unlock) => self.sync_from_device(),
+            Event::System(SystemEvent::Resume) => {
+                self.audio.detach(); // objets audio potentiellement périmés après la veille
+                self.ensure_attached_and_apply();
+            }
+            Event::System(SystemEvent::DisplayChanged) => {
+                if let Some(o) = &self.overlay {
+                    o.invalidate();
+                }
+                self.refresh();
+            }
+            Event::Menu(id) => match id.as_str() {
+                tray::MENU_OPEN => self.show_window(),
+                tray::MENU_TOGGLE => self.toggle(),
+                tray::MENU_NOISE => self.set_noise(!self.settings.noise_enabled),
+                tray::MENU_QUIT => {
+                    hook::stop();
+                    let _ = slint::quit_event_loop();
+                }
+                _ => {}
+            },
+            Event::ShowWindow => self.show_window(),
+            Event::WindowHidden => {
+                self.meter_timer.stop();
+                if self.capture != Capture::None {
+                    hook::cancel_capture();
+                    self.capture = Capture::None;
+                }
+            }
+            Event::Tick => self.on_tick(),
+            Event::MeterTick => self.on_meter_tick(),
+            Event::PttWatchdog => {
+                // Filet de sécurité : relâchement perdu (verrouillage, UAC…) → le micro ne reste pas ouvert.
+                if self.settings.ptt_key == 0 || !hook::is_key_down(self.settings.ptt_key) {
+                    hook::reset_ptt();
+                    self.ptt_release();
+                }
+            }
+            Event::ModuleDone(result) => {
+                self.module_busy = false;
+                self.module_error = result.err();
+                if let Some(m) = &self.module_error {
+                    log(&format!("Module audio : {m}"));
+                }
+                self.control = None;
+                self.refresh();
+            }
+            Event::Ui(action) => self.ui_action(action),
+        }
+    }
+
+    fn ui_action(&mut self, action: UiAction) {
+        match action {
+            UiAction::ToggleMute => self.toggle(),
+            UiAction::SelectDevice(i) => {
+                if let Some(d) = self.devices.get(i).cloned() {
+                    self.select_device(&d.id);
+                }
+            }
+            UiAction::CaptureToggle => self.start_capture(Capture::Toggle),
+            UiAction::CapturePtt => self.start_capture(Capture::Ptt),
+            UiAction::SetNoise(on) => self.set_noise(on),
+            UiAction::SetStep(step) => {
+                // Chaque moteur garde sa propre intensité : un cran n'a pas le même effet sur les deux.
+                match self.settings.engine {
+                    Engine::DeepFilter => self.settings.noise_atten_db = step_to_db(step),
+                    Engine::Nvidia => {
+                        self.settings.nvidia_intensity = step_to_ratio(step);
+                        if let Some(e) = &self.external {
+                            e.set_intensity(self.settings.nvidia_intensity);
+                        }
+                    }
+                }
+                self.push_control();
+                self.refresh();
+            }
+            UiAction::StepReleased => self.settings.save(),
+            UiAction::InstallModule => self.run_module(true),
+            UiAction::UninstallModule => self.run_module(false),
+            UiAction::DismissOnboarding => self.update(|s| s.onboarding_dismissed = true),
+            UiAction::Beeps(on) => self.update(|s| s.beeps = on),
+            UiAction::StartMuted(on) => self.update(|s| s.start_muted = on),
+            UiAction::Autostart(on) => {
+                autostart::set(on);
+                self.refresh();
+            }
+            UiAction::BadgeStyle(i) => self.update(|s| {
+                s.badge_style = BadgeStyle::ALL[i.min(4)];
+                s.badge_position = s.badge_style.fit(s.badge_position);
+            }),
+            UiAction::BadgePosition(i) => self.update(|s| s.badge_position = s.badge_style.fit(Position::ALL[i.min(5)])),
+            UiAction::BadgeLive(on) => self.update(|s| s.badge_live = on),
+            UiAction::OpenGithub => open_url(GITHUB),
+            UiAction::DownloadNvidia => open_url(NVIDIA_DOWNLOAD),
+            UiAction::SetEngine(i) => {
+                self.settings.engine = if i == 1 { Engine::Nvidia } else { Engine::DeepFilter };
+                self.settings.save();
+                self.external = None; // un nouveau choix relance le moteur (ou réessaie après un échec)
+                self.reconcile_engine();
+                self.refresh();
+            }
+        }
+    }
+
+    /// Démarre ou arrête le moteur NVIDIA selon le choix de l'utilisateur et l'état du module.
+    fn reconcile_engine(&mut self) {
+        let (module, _) = self.module_state();
+        let in_use = self.apo_active || self.last_stream.is_some_and(|t| t.elapsed() < ENGINE_IDLE);
+        let wanted = self.settings.engine == Engine::Nvidia
+            && self.settings.noise_enabled
+            && in_use
+            && matches!(module, Module::Ready | Module::Active);
+        if wanted && self.external.is_none() {
+            self.external = Some(ExternalEngine::start(self.settings.nvidia_intensity));
+        } else if !wanted && self.external.is_some() {
+            self.external = None;
+        }
+        if self.external.is_none() {
+            if let Some(view) = &self.control {
+                view.get().engine.store(micgarde_shared::ENGINE_DEEPFILTER, Relaxed);
+            }
+        }
+    }
+
+    /// Texte et disponibilité du moteur NVIDIA pour les réglages.
+    fn nvidia_info(&self) -> (bool, bool, String) {
+        match afx::availability(self.nvidia_gpu) {
+            Ok(()) => (true, false, "Qualité NVIDIA Broadcast · sur la carte graphique RTX".into()),
+            Err(Unavailable::NoNvidiaGpu) => (false, false, "Nécessite une carte NVIDIA RTX".into()),
+            Err(_) => (false, true, "Moteur NVIDIA à installer (gratuit)".into()),
+        }
+    }
+
+    fn update(&mut self, change: impl FnOnce(&mut Settings)) {
+        change(&mut self.settings);
+        self.settings.save();
+        self.refresh();
+    }
+
+    // ---------------------------------------------------------------- micro
+
+    fn effective_muted(&self) -> bool {
+        self.want_muted && !self.ptt_held
+    }
+
+    fn toggle(&mut self) {
+        self.want_muted = !self.want_muted;
+        self.apply_from_user();
+    }
+
+    fn ptt_press(&mut self) {
+        if self.ptt_held {
+            return;
+        }
+        self.ptt_held = true;
+        self.ptt_timer.start(TimerMode::Repeated, Duration::from_millis(200), || post(Event::PttWatchdog));
+        self.apply_from_user();
+    }
+
+    fn ptt_release(&mut self) {
+        if !self.ptt_held {
+            return;
+        }
+        self.ptt_held = false;
+        self.ptt_timer.stop();
+        self.apply_from_user();
+    }
+
+    fn apply_from_user(&mut self) {
+        let before = self.audio.muted();
+        self.ensure_attached_and_apply();
+        let after = self.audio.muted();
+        if let (Some(after), true) = (after, self.settings.beeps) {
+            if Some(after) != before {
+                beep::play(after);
+            }
+        }
+    }
+
+    fn attach_configured(&mut self) -> bool {
+        let Some(id) = self.settings.device_id.clone().or_else(|| self.audio.default_capture_id()) else { return false };
+        if !self.audio.attach(&id) {
+            return false;
+        }
+        if self.settings.device_id.as_deref() != Some(&id) || self.settings.device_name != self.audio.device_name {
+            self.settings.device_id = Some(id);
+            self.settings.device_name = self.audio.device_name.clone();
+            self.settings.save();
+        }
+        true
+    }
+
+    fn ensure_attached_and_apply(&mut self) {
+        if self.audio.is_attached() || self.attach_configured() {
+            let target = self.effective_muted();
+            self.audio.set_muted(target);
+        }
+        self.refresh();
+    }
+
+    fn sync_from_device(&mut self) {
+        if !self.audio.is_attached() {
+            return self.ensure_attached_and_apply();
+        }
+        if let (Some(muted), false) = (self.audio.muted(), self.ptt_held) {
+            self.want_muted = muted;
+        }
+        self.refresh();
+    }
+
+    fn devices_changed(&mut self) {
+        if self.audio.is_attached() && !self.audio.is_device_active() {
+            self.audio.detach();
+        }
+        self.refresh_devices();
+        if self.audio.is_attached() { self.refresh() } else { self.ensure_attached_and_apply() }
+    }
+
+    fn select_device(&mut self, id: &str) {
+        if self.audio.device_id.as_deref() == Some(id) {
+            return;
+        }
+        self.audio.detach();
+        self.settings.device_id = Some(id.to_string());
+        self.settings.device_name = None;
+        self.settings.save();
+        self.control = None;
+        self.ensure_attached_and_apply();
+    }
+
+    fn refresh_devices(&mut self) {
+        let list = self.audio.list(eCapture);
+        if list != self.devices {
+            self.device_model.set_vec(list.iter().map(|d| SharedString::from(d.name.as_str())).collect::<Vec<_>>());
+            self.devices = list;
+        }
+    }
+
+    // ---------------------------------------------------------------- raccourcis
+
+    fn start_capture(&mut self, which: Capture) {
+        self.capture = which;
+        hook::start_capture();
+        self.refresh();
+    }
+
+    /// Échap annule, Retour arrière désactive le raccourci ; une touche déjà prise par
+    /// l'autre raccourci est ignorée.
+    fn captured(&mut self, vk: u32, mods: u32) {
+        let which = std::mem::replace(&mut self.capture, Capture::None);
+        match (which, vk) {
+            (_, VK_ESCAPE) | (Capture::None, _) => {}
+            (Capture::Toggle, VK_BACK) => self.settings.toggle_key = 0,
+            (Capture::Ptt, VK_BACK) => self.settings.ptt_key = 0,
+            (Capture::Toggle, vk) if vk != self.settings.ptt_key => {
+                self.settings.toggle_key = vk;
+                self.settings.toggle_mods = mods;
+            }
+            (Capture::Ptt, vk) if vk != self.settings.toggle_key => self.settings.ptt_key = vk,
+            _ => {}
+        }
+        self.ptt_release();
+        hook::configure(self.settings.toggle_key, self.settings.toggle_mods, self.settings.ptt_key);
+        self.settings.save();
+        self.refresh();
+    }
+
+    // ---------------------------------------------------------------- réduction de bruit (module)
+
+    fn set_noise(&mut self, on: bool) {
+        self.settings.noise_enabled = on;
+        self.settings.save();
+        self.push_control();
+        self.refresh();
+    }
+
+    /// Les réglages de l'appli font foi : on les recopie dans la mémoire partagée du module.
+    fn push_control(&self) {
+        if let Some(view) = &self.control {
+            let c = view.get();
+            c.enabled.store(self.settings.noise_enabled as u32, Relaxed);
+            c.atten_db.store(self.settings.noise_atten_db.to_bits(), Relaxed);
+            c.intensity.store(self.settings.nvidia_intensity.to_bits(), Relaxed);
+        }
+    }
+
+    fn run_module(&mut self, install: bool) {
+        if self.module_busy {
+            return;
+        }
+        let device = self.settings.device_id.clone();
+        if install && device.is_none() {
+            return;
+        }
+        self.module_busy = true;
+        self.module_error = None;
+        self.refresh();
+        std::thread::spawn(move || {
+            let result = match device {
+                Some(id) if install => elevate::run(&["apo-install", &id]),
+                _ => elevate::run(&["apo-uninstall"]),
+            };
+            post(Event::ModuleDone(result));
+        });
+    }
+
+    fn module_state(&self) -> (Module, String) {
+        if self.module_busy {
+            return (Module::Installing, String::new());
+        }
+        if let Some(e) = &self.module_error {
+            return (Module::Error, format!("L'installation a échoué : {e}"));
+        }
+        let installed = apo_setup::read_installed_endpoint();
+        let current = self.settings.device_id.as_deref().and_then(|id| apo_setup::endpoint_key(id).ok());
+        match (installed, current) {
+            (None, _) => (Module::Absent, "Non installée sur ce PC.".into()),
+            (Some(i), Some(c)) if i == c && apo_setup::read_installed_protocol() < micgarde_shared::PROTOCOL => {
+                (Module::Outdated, "Une nouvelle version du module est disponible.".into())
+            }
+            (Some(i), Some(c)) if i == c => (if self.apo_active { Module::Active } else { Module::Ready }, String::new()),
+            (Some(i), _) => {
+                let name = self.devices.iter().find(|d| d.id.ends_with(&i)).map_or("un autre micro".to_string(), |d| format!("« {} »", d.name));
+                (Module::OtherMic, format!("Installée sur {name}, pas sur ce micro."))
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- minuteries
+
+    fn on_tick(&mut self) {
+        if self.control.is_none() {
+            self.control = ControlView::open();
+            self.push_control();
+        }
+        if let Some(view) = &self.control {
+            let c = view.get();
+            let beat = c.heartbeat.load(Relaxed);
+            self.apo_active = beat != self.last_heartbeat;
+            self.last_heartbeat = beat;
+            if self.apo_active {
+                self.last_stream = Some(std::time::Instant::now());
+            }
+            // Le module a pu être recréé (redémarrage du service audio) avec ses valeurs par défaut.
+            if c.is_enabled() != self.settings.noise_enabled || c.atten_db() != self.settings.noise_atten_db {
+                self.push_control();
+            }
+        } else {
+            self.apo_active = false;
+        }
+        self.reconcile_engine();
+        self.sync_from_device();
+    }
+
+    fn on_meter_tick(&mut self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let muted = self.audio.muted();
+        let (raw, clean) = match (&self.control, self.apo_active) {
+            (Some(view), true) => {
+                let (i, o) = view.get().take_peaks();
+                (i, Some(o))
+            }
+            _ => (self.audio.peak(), None),
+        };
+        ui.set_raw_level(meter_level(raw));
+        ui.set_raw_db(if muted.is_none() { "—".into() } else { meter_db(raw).into() });
+        ui.set_raw_off(muted.is_none());
+        match (muted, clean) {
+            (Some(true), _) => {
+                ui.set_clean_level(0.0);
+                ui.set_clean_db("coupé".into());
+                ui.set_clean_off(true);
+            }
+            (Some(false), Some(o)) => {
+                ui.set_clean_level(meter_level(o));
+                ui.set_clean_db(meter_db(o).into());
+                ui.set_clean_off(false);
+            }
+            _ => {
+                ui.set_clean_level(0.0);
+                ui.set_clean_db("—".into());
+                ui.set_clean_off(true);
+            }
+        }
+    }
+
+    fn show_window(&mut self) {
+        if let Some(ui) = self.ui.upgrade() {
+            let _ = ui.show();
+            self.window_state = None; // force la mise à jour de l'icône de la fenêtre
+            self.refresh();
+            self.meter_timer.start(TimerMode::Repeated, Duration::from_millis(33), || post(Event::MeterTick));
+        }
+    }
+
+    // ---------------------------------------------------------------- affichage
+
+    fn refresh(&mut self) {
+        let muted = self.audio.muted();
+        let state = match muted {
+            Some(true) => MicState::Muted,
+            Some(false) => MicState::Live,
+            None => MicState::Missing,
+        };
+        let name = self.audio.device_name.clone().or(self.settings.device_name.clone()).unwrap_or_else(|| "Aucun micro".into());
+        let toggle = key_name(self.settings.toggle_key, self.settings.toggle_mods);
+
+        if let Some(tray) = &mut self.tray {
+            let label = match state {
+                MicState::Live => "en direct",
+                MicState::Muted => "coupé",
+                MicState::Missing => "introuvable",
+            };
+            let key = if self.settings.toggle_key == 0 { String::new() } else { toggle.clone() };
+            tray.update(state, &format!("MicGarde — {name} : {label}"), self.settings.noise_enabled, &key);
+        }
+
+        if let Some(o) = &self.overlay {
+            let s = &self.settings;
+            let show = s.badge_style != BadgeStyle::None && (state == MicState::Muted || (state == MicState::Live && s.badge_live));
+            if show {
+                o.show(Badge { style: s.badge_style, position: s.badge_style.fit(s.badge_position), live: state == MicState::Live });
+            } else {
+                o.hide();
+            }
+        }
+
+        let Some(ui) = self.ui.upgrade() else { return };
+        if !ui.window().is_visible() {
+            return; // fenêtre fermée : rien à redessiner
+        }
+        if self.window_state != Some(state) {
+            ui.set_app_icon(state_image(state));
+            self.window_state = Some(state);
+        }
+        ui.set_mic_state(match state {
+            MicState::Live => 0,
+            MicState::Muted => 1,
+            MicState::Missing => 2,
+        });
+        let index = self.devices.iter().position(|d| Some(&d.id) == self.settings.device_id.as_ref()).map_or(-1, |i| i as i32);
+        ui.set_device_index(index);
+        ui.set_device_label(name.into());
+        let keys = |vk: u32, text: String| -> ModelRc<SharedString> {
+            let parts: Vec<SharedString> = if vk == 0 { Vec::new() } else { text.split('+').map(SharedString::from).collect() };
+            ModelRc::new(VecModel::from(parts))
+        };
+        ui.set_toggle_keys(keys(self.settings.toggle_key, toggle));
+        ui.set_ptt_keys(keys(self.settings.ptt_key, key_name(self.settings.ptt_key, 0)));
+        ui.set_capturing(match self.capture {
+            Capture::None => 0,
+            Capture::Toggle => 1,
+            Capture::Ptt => 2,
+        });
+
+        let step = match self.settings.engine {
+            Engine::DeepFilter => db_to_step(self.settings.noise_atten_db),
+            Engine::Nvidia => ratio_to_step(self.settings.nvidia_intensity),
+        };
+        let engine = self.settings.engine;
+        ui.set_noise_on(self.settings.noise_enabled);
+        ui.set_step(step);
+        ui.set_step_label(step_label(step, engine).into());
+        let ticks: Vec<SharedString> = match engine {
+            Engine::DeepFilter => ["6", "18", "30", "42", "54", "Max"],
+            Engine::Nvidia => ["10 %", "28 %", "46 %", "64 %", "82 %", "Max"],
+        }
+        .iter()
+        .map(|t| SharedString::from(*t))
+        .collect();
+        ui.set_ticks(ModelRc::new(VecModel::from(ticks)));
+        let (nv_ok, nv_installable, nv_help) = self.nvidia_info();
+        ui.set_engine(if engine == Engine::Nvidia { 1 } else { 0 });
+        ui.set_nvidia_available(nv_ok);
+        ui.set_nvidia_installable(nv_installable);
+        ui.set_nvidia_help(nv_help.into());
+        ui.set_engine_summary(if engine == Engine::Nvidia { "NVIDIA RTX".into() } else { "DeepFilterNet".into() });
+        let engine_status = match (&self.external, engine) {
+            (_, Engine::DeepFilter) => "Sur le processeur, dans le module audio.".to_string(),
+            (None, Engine::Nvidia) if self.apo_active => "Démarrage…".to_string(),
+            (None, Engine::Nvidia) => "En veille : se lance dès qu'une appli utilise le micro.".to_string(),
+            (Some(e), Engine::Nvidia) => match e.status() {
+                EngineStatus::Starting => "Chargement sur la carte graphique…".into(),
+                EngineStatus::Running => "Actif sur la carte graphique.".into(),
+                EngineStatus::Waiting => "Prêt · aucune appli n'écoute le micro.".into(),
+                EngineStatus::Failed(Unavailable::Failed(why)) => format!("Erreur : {why}. DeepFilterNet prend le relais."),
+                EngineStatus::Failed(_) => "Moteur NVIDIA introuvable. DeepFilterNet prend le relais.".into(),
+            },
+        };
+        ui.set_engine_status(engine_status.into());
+        let (module, detail) = self.module_state();
+        ui.set_module_state(module as i32);
+        ui.set_module_detail(detail.into());
+        let tech = match (module, &self.control) {
+            _ if !self.settings.noise_enabled => "Désactivée".to_string(),
+            (Module::Active, Some(view)) => {
+                let c = view.get();
+                match (c.sample_rate.load(Relaxed), c.active_engine.load(Relaxed)) {
+                    (48_000, micgarde_shared::ENGINE_EXTERNAL) => "Active · NVIDIA RTX · 48 kHz".to_string(),
+                    (48_000, _) => format!("Active · DeepFilterNet · {:.0} % CPU · 48 kHz", (c.load() * 100.0).max(1.0)),
+                    (rate, _) => format!("{} kHz : non traitée (48 kHz requis)", rate / 1000),
+                }
+            }
+            _ => "Prête · aucune appli n'écoute le micro".to_string(),
+        };
+        ui.set_tech(tech.into());
+        ui.set_onboarding_dismissed(self.settings.onboarding_dismissed);
+
+        let s = &self.settings;
+        ui.set_beeps(s.beeps);
+        ui.set_start_muted(s.start_muted);
+        ui.set_autostart(autostart::is_enabled());
+        ui.set_badge_style(BadgeStyle::ALL.iter().position(|b| *b == s.badge_style).unwrap_or(1) as i32);
+        ui.set_badge_position(Position::ALL.iter().position(|p| *p == s.badge_position).unwrap_or(2) as i32);
+        ui.set_badge_live(s.badge_live);
+        ui.set_position_label(s.badge_position.label().into());
+        let summary = match s.badge_style {
+            BadgeStyle::None => "Désactivé".to_string(),
+            style => format!("{} · {}", style.label(), s.badge_position.short()),
+        };
+        ui.set_badge_summary(summary.into());
+    }
+}

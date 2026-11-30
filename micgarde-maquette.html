@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>MicGarde — Direction « Tally » · maquette haute fidélité</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* =========================================================
+   JETONS — thème sombre (défaut)
+   ========================================================= */
+:root{
+  /* Surfaces */
+  --bg:#121314;          /* fond fenêtre */
+  --surface:#1A1B1D;     /* champs, menu, bloc onboarding */
+  --surface-2:#222427;   /* survol, touches clavier */
+  --surface-3:#2C2E32;   /* rail de curseur, interrupteur off */
+  --line:#2C2E31;        /* séparateurs */
+  --line-strong:#3F4247; /* bordures de contrôles */
+
+  /* Texte */
+  --text:#ECEAE4;        /* ivoire, 15.6:1 sur --bg */
+  --text-2:#A6A8AB;      /* secondaire, 7.9:1 */
+  --text-3:#888B90;      /* tertiaire / technique, 5.2:1 */
+  --text-dis:#5C5F64;    /* désactivé (exempt AA) */
+
+  /* Contrôles : monochromes ivoire. La couleur est réservée à l'état du micro. */
+  --ctl:#ECEAE4; --ctl-hover:#FFFFFF; --ctl-press:#CBC8BF; --on-ctl:#121314;
+
+  /* États du micro — les 3 seules couleurs de l'interface */
+  --live:#B5F23D;  --live-ink:#B5F23D; --live-tint:#1A220E; --live-line:#56731F; --live-hover:#202B10;
+  --mute:#E5483F;  --mute-ink:#FF7A70; --on-mute:#FFFFFF;   --mute-hover:#EE5A51; --mute-press:#C93A32;
+  --warn:#F0B44C;  --warn-ink:#F0B44C; --warn-tint:#211B0F; --warn-line:#7A5D24;
+
+  /* Vumètre à segments */
+  --seg-off:#25272A; --seg-raw:#A6A8AB; --seg-clean:#B5F23D; --seg-hot:#F0B44C;
+
+  /* Typo */
+  --font-ui:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --font-cond:"IBM Plex Sans Condensed","Bahnschrift SemiCondensed","Bahnschrift","Segoe UI",sans-serif;
+  --font-mono:"IBM Plex Mono",Consolas,monospace;
+  --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-15:15px; --fs-30:30px;
+  --fw-r:400; --fw-m:500; --fw-sb:600; --fw-b:700;
+
+  /* Espacements (grille de 4 px) */
+  --sp-4:4px; --sp-6:6px; --sp-8:8px; --sp-12:12px; --sp-16:16px; --sp-20:20px; --sp-24:24px;
+
+  /* Rayons */
+  --r-3:3px; --r-4:4px; --r-6:6px; --r-8:8px; --r-10:10px; --r-pill:999px;
+
+  /* Fenêtre */
+  --win-w:380px; --win-h:560px;
+}
+/* Thème clair */
+.light{
+  --bg:#F4F2EC; --surface:#FFFFFF; --surface-2:#ECEAE3; --surface-3:#DEDBD2;
+  --line:#DDDAD1; --line-strong:#BDBAB0;
+  --text:#17181A; --text-2:#4F5256; --text-3:#65686C; --text-dis:#A5A7A9;
+  --ctl:#17181A; --ctl-hover:#000000; --ctl-press:#3A3C3F; --on-ctl:#F4F2EC;
+  --live:#B5F23D; --live-ink:#3D6B00; --live-tint:#EEF6D8; --live-line:#9BC24A; --live-hover:#E5F1C6;
+  --mute:#D93B33; --mute-ink:#B4261F; --mute-hover:#E14A42; --mute-press:#BD2F28;
+  --warn:#C98A1C; --warn-ink:#8A5A00; --warn-tint:#FBF0DA; --warn-line:#D9A852;
+  --seg-off:#E2DFD6; --seg-raw:#6B6E72; --seg-clean:#5E9A0A; --seg-hot:#C98A1C;
+}
+
+/* =========================================================
+   PAGE DE PRÉSENTATION (hors appli)
+   ========================================================= */
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#D6D3CB;color:#1B1C1E;font-family:var(--font-ui);font-size:14px;line-height:1.45;padding:48px}
+.intro{max-width:1100px;margin-bottom:40px}
+.intro h1{font-family:var(--font-cond);font-weight:700;font-size:40px;letter-spacing:.01em;line-height:1.05}
+.intro h1 span{display:inline-block;width:18px;height:18px;border-radius:50%;background:#B5F23D;border:2px solid #1B1C1E;margin-right:12px;vertical-align:4px}
+.intro p{margin-top:10px;max-width:760px}
+.intro .why{margin-top:18px;border-left:3px solid #1B1C1E;padding:4px 0 4px 14px;max-width:760px}
+.intro .why b{display:block;font-family:var(--font-cond);text-transform:uppercase;letter-spacing:.08em;font-size:12px;margin-bottom:4px}
+.board-title{font-family:var(--font-cond);font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin:48px 0 16px;color:#4A4C50}
+.board{display:flex;flex-wrap:wrap;gap:40px;align-items:flex-start}
+.frame{display:flex;flex-direction:column;gap:10px}
+.cap{font-size:13px;font-weight:600;color:#1B1C1E}
+.cap small{display:block;font-weight:400;color:#55575B;font-size:12px;max-width:380px}
+
+/* =========================================================
+   FENÊTRE
+   ========================================================= */
+.win{width:var(--win-w);height:var(--win-h);background:var(--bg);color:var(--text);
+  border:1px solid var(--line-strong);border-radius:var(--r-8);overflow:hidden;
+  display:flex;flex-direction:column;font-family:var(--font-ui);font-size:var(--fs-13);line-height:18px}
+.ic{width:16px;height:16px;flex:none;display:block}
+
+/* Barre de titre — 36 px */
+.tb{height:36px;display:flex;align-items:center;gap:var(--sp-8);padding-left:var(--sp-16);flex:none}
+.mark{width:12px;height:12px;border-radius:var(--r-3);background:var(--live);flex:none}
+.mark.muted{background:var(--mute)} .mark.nf{background:transparent;border:2px solid var(--warn)}
+.tb .name{font-weight:var(--fw-sb);font-size:var(--fs-13)}
+.tb .wbtns{margin-left:auto;display:flex}
+.tb .wb{width:44px;height:36px;display:grid;place-items:center;color:var(--text-2)}
+
+/* Onglets — 40 px */
+.tabs{height:40px;display:flex;gap:var(--sp-20);padding:0 var(--sp-20);border-bottom:1px solid var(--line);flex:none}
+.tab{height:40px;display:flex;align-items:center;font-weight:var(--fw-m);color:var(--text-2);position:relative}
+.tab.on{color:var(--text)}
+.tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--ctl)}
+
+.body{flex:1;padding:var(--sp-16) var(--sp-20) 0;display:flex;flex-direction:column;min-height:0}
+.body>*{flex:none}
+
+/* ---------- Bloc d'état (le « tally ») — 120 px ---------- */
+.hero{height:120px;border-radius:var(--r-10);border:1px solid;display:flex;align-items:center;gap:var(--sp-16);padding:0 var(--sp-20);cursor:pointer;flex:none}
+.lamp{width:64px;height:64px;border-radius:50%;display:grid;place-items:center;flex:none}
+.lamp .ic{width:28px;height:28px}
+.state{font-family:var(--font-cond);font-weight:var(--fw-b);font-size:var(--fs-30);line-height:32px;letter-spacing:.02em}
+.hint{font-size:var(--fs-12);line-height:16px;margin-top:var(--sp-6);color:var(--text-2);display:flex;align-items:center;gap:var(--sp-6)}
+.kc{font-family:var(--font-mono);font-size:var(--fs-11);font-weight:var(--fw-m);line-height:16px;padding:0 5px;border-radius:var(--r-3);border:1px solid currentColor}
+.hero.live{background:var(--live-tint);border-color:var(--live-line)}
+.hero.live .lamp{background:var(--live);color:#121314}
+.hero.live .state{color:var(--live-ink)}
+.hero.muted{background:var(--mute);border-color:var(--mute)}
+.hero.muted .lamp{background:#FFFFFF;color:var(--mute)}
+.hero.muted .state,.hero.muted .hint{color:var(--on-mute)}
+.hero.muted .hint{font-weight:var(--fw-m)}
+.hero.nf{background:var(--warn-tint);border:1px dashed var(--warn-line)}
+.hero.nf .lamp{border:2px dashed var(--warn);color:var(--warn)}
+.hero.nf .state{color:var(--warn-ink)}
+
+/* ---------- Liste déroulante — 36 px ---------- */
+.flabel{font-size:var(--fs-12);line-height:16px;color:var(--text-2);margin:var(--sp-16) 0 var(--sp-6)}
+.select{height:36px;display:flex;align-items:center;gap:var(--sp-8);padding:0 var(--sp-12);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-6);color:var(--text)}
+.select .v{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.select .chev{color:var(--text-2)}
+.select.warn{border-color:var(--warn-line)}
+.tag{font-family:var(--font-mono);font-size:var(--fs-11);line-height:16px;color:var(--warn-ink);flex:none}
+
+/* ---------- Vumètres à segments ---------- */
+.meters{margin-top:var(--sp-16);display:grid;grid-template-columns:64px 1fr 52px;row-gap:var(--sp-8);align-items:center}
+.m-l{font-size:var(--fs-12);line-height:16px;color:var(--text-2)}
+.m-v{font-family:var(--font-mono);font-size:var(--fs-11);line-height:16px;color:var(--text-3);text-align:right}
+.meter{height:10px;position:relative;background:repeating-linear-gradient(90deg,var(--seg-off) 0 5px,transparent 5px 7px)}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:repeating-linear-gradient(90deg,var(--c,var(--seg-raw)) 0 5px,transparent 5px 7px)}
+.meter.clean i{--c:var(--seg-clean)}
+.meter.off{opacity:.45}
+.anim-raw i{animation:raw 1.6s steps(1) infinite}
+.anim-clean i{animation:clean 1.6s steps(1) infinite}
+@keyframes raw{0%{width:105px}20%{width:154px}40%{width:126px}60%{width:168px}80%{width:119px}}
+@keyframes clean{0%{width:63px}20%{width:126px}40%{width:84px}60%{width:140px}80%{width:70px}}
+
+/* ---------- Section réduction de bruit ---------- */
+.sec{margin-top:var(--sp-20);padding-top:var(--sp-16);border-top:1px solid var(--line)}
+.row{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-12);min-height:28px}
+.h{font-size:var(--fs-15);line-height:20px;font-weight:var(--fw-sb)}
+.small{font-size:var(--fs-12);line-height:16px;color:var(--text-2)}
+.val{font-family:var(--font-mono);font-size:var(--fs-13);font-weight:var(--fw-m)}
+.slider{position:relative;height:28px;display:flex;align-items:center;margin-top:var(--sp-4)}
+.track{height:4px;border-radius:2px;background:var(--surface-3);width:100%;position:relative}
+.track i{position:absolute;left:0;top:0;bottom:0;background:var(--ctl);border-radius:2px}
+.thumb{position:absolute;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:var(--ctl);border:3px solid var(--bg)}
+.ticks{display:flex;justify-content:space-between;font-family:var(--font-mono);font-size:var(--fs-11);line-height:14px;color:var(--text-3);margin:0 -2px}
+.tech{font-family:var(--font-mono);font-size:var(--fs-11);line-height:16px;color:var(--text-3);margin-top:var(--sp-12);display:flex;align-items:center;gap:var(--sp-6)}
+.dot{width:6px;height:6px;border-radius:50%;background:var(--live);flex:none}
+.dot.hollow{background:transparent;border:1px solid var(--text-3)}
+
+/* ---------- Interrupteur 40×22 (zone cliquable 40×28 + ligne entière) ---------- */
+.sw{width:40px;height:22px;border-radius:var(--r-pill);background:var(--surface-3);border:1px solid var(--line-strong);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--text-2)}
+.sw.on{background:var(--ctl);border-color:var(--ctl)}
+.sw.on::after{left:21px;background:var(--on-ctl)}
+.sw.hover{border-color:#5A5E63} .sw.on.hover{background:var(--ctl-hover)}
+.sw.press::after{width:18px} .sw.on.press::after{left:17px}
+.sw.dis{opacity:.4}
+
+/* ---------- Boutons ---------- */
+.btn{height:32px;padding:0 var(--sp-12);border-radius:var(--r-6);font-size:var(--fs-13);font-weight:var(--fw-sb);display:inline-flex;align-items:center;justify-content:center;gap:var(--sp-8);border:1px solid transparent;white-space:nowrap;font-family:var(--font-ui)}
+.btn.lg{height:36px;padding:0 var(--sp-16)}
+.btn.pri{background:var(--ctl);color:var(--on-ctl)}
+.btn.pri.hover{background:var(--ctl-hover)} .btn.pri.press{background:var(--ctl-press)}
+.btn.pri.dis{background:var(--surface-3);color:var(--text-dis)}
+.btn.sec{border-color:var(--line-strong);color:var(--text);background:transparent}
+.btn.sec.hover{background:var(--surface-2)} .btn.sec.press{background:var(--surface-3)}
+.btn.sec.dis{color:var(--text-dis);border-color:var(--line)}
+.btn.ghost{color:var(--text-2);background:transparent}
+.btn.ghost.hover{background:var(--surface-2);color:var(--text)}
+.ibtn{width:28px;height:28px;border-radius:var(--r-6);display:grid;place-items:center;color:var(--text-2);flex:none}
+
+/* ---------- Onboarding module ---------- */
+.onb{margin-top:var(--sp-16);padding:var(--sp-16);border:1px solid var(--line-strong);border-radius:var(--r-10);background:var(--surface)}
+.onb p{color:var(--text-2);margin-top:var(--sp-6)}
+.onb .acts{display:flex;gap:var(--sp-8);margin-top:var(--sp-16)}
+.onb .meta{font-family:var(--font-mono);font-size:var(--fs-11);line-height:16px;color:var(--text-3);margin-top:var(--sp-12)}
+
+/* Notices module (slot sous la réduction de bruit) */
+.notice{display:flex;align-items:flex-start;gap:var(--sp-8);margin-top:var(--sp-12);font-size:var(--fs-12);line-height:16px;color:var(--text-2)}
+.notice .ic{margin-top:0}
+.notice.w .ic{color:var(--warn)} .notice.e .ic{color:var(--mute-ink)}
+.notice .grow{flex:1}
+.progress{height:4px;margin-top:var(--sp-12);background:repeating-linear-gradient(90deg,var(--seg-off) 0 5px,transparent 5px 7px);position:relative;overflow:hidden}
+.progress i{position:absolute;top:0;bottom:0;width:84px;background:repeating-linear-gradient(90deg,var(--ctl) 0 5px,transparent 5px 7px);animation:prog 1.4s steps(14) infinite}
+@keyframes prog{from{left:-84px}to{left:100%}}
+
+/* Pied de fenêtre — 32 px */
+.foot{height:32px;border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:var(--sp-8);padding:0 var(--sp-20);font-size:var(--fs-11);line-height:16px;color:var(--text-3);flex:none}
+.foot .l{display:flex;align-items:center;gap:var(--sp-6)}
+.foot a{color:var(--text-2);text-decoration:none}
+.slint{font-family:var(--font-mono);font-size:var(--fs-11);border:1px solid var(--line-strong);border-radius:var(--r-3);padding:0 6px;color:var(--text-2)}
+
+/* ---------- Réglages ---------- */
+.sh{font-family:var(--font-cond);font-size:var(--fs-12);line-height:16px;font-weight:var(--fw-sb);letter-spacing:.08em;text-transform:uppercase;color:var(--text-2);margin-bottom:var(--sp-4)}
+.sh.mt{margin-top:var(--sp-16)}
+.srow{min-height:40px;display:flex;align-items:center;justify-content:space-between;gap:var(--sp-12);border-bottom:1px solid var(--line)}
+.srow:last-child{border-bottom:0}
+.srow .lbl{flex:1;min-width:0}
+.srow .lbl .small{color:var(--text-3);margin-top:2px}
+.key{height:32px;min-width:136px;display:flex;align-items:center;gap:var(--sp-4);padding:0 var(--sp-8);background:var(--surface);border:1px solid var(--line);border-radius:var(--r-6)}
+.kcap{font-family:var(--font-mono);font-size:var(--fs-12);font-weight:var(--fw-m);height:22px;line-height:19px;padding:0 6px;border:1px solid var(--line-strong);border-bottom-width:2px;border-radius:var(--r-4);background:var(--surface-2);color:var(--text)}
+.plus{font-family:var(--font-mono);font-size:var(--fs-11);color:var(--text-3)}
+.key.hover{border-color:var(--line-strong);background:var(--surface-2)}
+.key.capture{border:1px dashed var(--ctl);background:var(--bg);color:var(--text);font-size:var(--fs-12)}
+.key.capture .blink{width:6px;height:6px;border-radius:50%;background:var(--ctl);animation:blink 1s steps(1) infinite}
+@keyframes blink{50%{opacity:0}}
+.key.dis{color:var(--text-dis);border-color:var(--line);background:transparent;font-size:var(--fs-12)}
+.corners{width:76px;height:60px;border:1px solid var(--line-strong);border-radius:var(--r-6);background:var(--bg);display:grid;grid-template-columns:28px 28px;grid-template-rows:28px 28px;justify-content:space-between;align-content:space-between;padding:1px;flex:none}
+.corner{width:28px;height:28px;display:grid;place-items:center}
+.corner span{width:12px;height:6px;border-radius:2px;border:1px solid var(--line-strong)}
+.corner.sel span{width:16px;height:8px;background:var(--mute);border-color:var(--mute)}
+.pill{display:inline-flex;align-items:center;gap:var(--sp-6);height:24px;padding:0 var(--sp-8);border-radius:var(--r-pill);border:1px solid var(--line-strong);font-size:var(--fs-12);color:var(--text)}
+.pill .ic{width:14px;height:14px;color:var(--live-ink)}
+
+/* ---------- Planches ---------- */
+.sheet{background:var(--bg);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--r-8);padding:var(--sp-20);font-family:var(--font-ui);font-size:var(--fs-13);line-height:18px}
+.slot{width:340px;padding:var(--sp-16) 0;border-bottom:1px solid var(--line)}
+.slot:last-child{border-bottom:0}
+.slot-t{font-family:var(--font-mono);font-size:var(--fs-11);color:var(--text-3);margin-bottom:var(--sp-8)}
+.comp{display:grid;grid-template-columns:120px repeat(4,150px);gap:var(--sp-16) var(--sp-12);align-items:center}
+.comp .hd{font-family:var(--font-mono);font-size:var(--fs-11);color:var(--text-3)}
+.comp .nm{font-size:var(--fs-12);color:var(--text-2);font-weight:var(--fw-sb)}
+.mini-slider{width:140px}
+.menu-list{margin-top:4px;background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--r-6);padding:4px;width:300px}
+.mi{height:32px;display:flex;align-items:center;gap:var(--sp-8);padding:0 var(--sp-8);border-radius:var(--r-4);white-space:nowrap;overflow:hidden}
+.mi .v{overflow:hidden;text-overflow:ellipsis}
+.mi.hl{background:var(--surface-2)}
+.mi .chk{width:16px;color:var(--text)}
+.mi .r{margin-left:auto;font-family:var(--font-mono);font-size:var(--fs-11);color:var(--text-3)}
+.sep{height:1px;background:var(--line);margin:4px 0}
+
+/* Zone de notification */
+.trayzone{display:flex;gap:24px;align-items:flex-start}
+.taskbar{height:48px;display:flex;align-items:center;gap:14px;padding:0 16px;font-family:"Segoe UI",var(--font-ui);font-size:12px;border-radius:6px}
+.taskbar.dk{background:#202020;color:#fff} .taskbar.lt{background:#EEEEEE;color:#111}
+.trio{display:flex;gap:24px;align-items:flex-end}
+.trio figure{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;color:var(--text-2)}
+.big svg{width:64px;height:64px}
+
+/* Badge écran */
+.game{width:640px;height:360px;position:relative;overflow:hidden;background:#A9C6D6;border-radius:6px}
+.badge{position:absolute;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 8px;background:#E5483F;color:#fff;border:1px solid rgba(0,0,0,.5);border-radius:6px;font-family:var(--font-cond);font-weight:700;font-size:12px;letter-spacing:.06em;opacity:.94}
+.badge .ic{width:14px;height:14px}
+.minis{display:flex;gap:16px;margin-top:16px;flex-wrap:wrap;max-width:1000px}
+.mini{width:144px;height:81px;background:#3B4B55;border-radius:4px;position:relative;border:1px solid #2A2D31}
+.mini b{position:absolute;width:28px;height:7px;background:#E5483F;border-radius:2px}
+.mini.sel{outline:2px solid #1B1C1E;outline-offset:2px}
+
+
+/* ---------- Sous-vue Réglages › Badge ---------- */
+.back{height:32px;display:flex;align-items:center;gap:var(--sp-8);flex:none}
+.back .ibtn svg{transform:rotate(90deg)}
+.rrow{height:44px;display:flex;align-items:center;gap:var(--sp-12);border-bottom:1px solid var(--line)}
+.rrow .lbl{flex:1;min-width:0}
+.rrow .lbl .small{color:var(--text-3)}
+.radio{width:16px;height:16px;border-radius:50%;border:1.5px solid var(--line-strong);flex:none;position:relative}
+.radio.on{border-color:var(--ctl)}
+.radio.on::after{content:"";position:absolute;inset:3px;border-radius:50%;background:var(--ctl)}
+.rrow.sel .lbl>div:first-child{font-weight:var(--fw-sb)}
+.pv{width:56px;height:32px;border:1px solid var(--line-strong);border-radius:var(--r-4);background:var(--surface);position:relative;overflow:hidden;flex:none}
+.pv b{position:absolute;background:var(--mute)}
+.pv .none{position:absolute;inset:0;display:grid;place-items:center;font-family:var(--font-mono);font-size:var(--fs-11);color:var(--text-3)}
+.pos6{width:120px;height:64px;border:1px solid var(--line-strong);border-radius:var(--r-6);background:var(--bg);display:grid;grid-template-columns:28px 28px 28px;grid-template-rows:28px 28px;justify-content:space-between;align-content:space-between;padding:1px;flex:none}
+.is-dis{opacity:.4}
+.navrow .r{display:flex;align-items:center;gap:var(--sp-6);font-size:var(--fs-12);color:var(--text-2)}
+.navrow .r svg{transform:rotate(-90deg)}
+
+/* Variantes de badge (écran du joueur) */
+.badge.icon{width:28px;padding:0;justify-content:center}
+.badge.icon .ic{width:16px;height:16px}
+.badge.live{background:#B5F23D;color:#121314}
+.bbar{position:absolute;left:0;right:0;height:4px;background:#E5483F;opacity:.94}
+.bbar.top{top:0}.bbar.bottom{bottom:0}
+.bbar span{position:absolute;left:50%;transform:translateX(-50%);height:22px;padding:0 10px 0 8px;background:#E5483F;color:#fff;display:flex;align-items:center;gap:6px;font-family:var(--font-cond);font-weight:700;font-size:11px;letter-spacing:.06em;white-space:nowrap}
+.bbar span .ic{width:12px;height:12px}
+.bbar.top span{top:0;border-radius:0 0 6px 6px}.bbar.bottom span{bottom:0;border-radius:6px 6px 0 0}
+.bframe{position:absolute;inset:0;border:3px solid #E5483F;opacity:.94;pointer-events:none}
+.thumbs{display:grid;grid-template-columns:repeat(3,320px);gap:20px 24px;margin-top:24px}
+.thumbs figure{display:flex;flex-direction:column;gap:8px;font-size:12px;color:#1B1C1E}
+.thumbs figure small{color:#55575B}
+.tbox{width:320px;height:180px;overflow:hidden;border-radius:4px;position:relative}
+.tbox .game{transform:scale(.5);transform-origin:0 0;border-radius:0}
+
+/* Spec */
+.spec{max-width:1100px;margin-top:56px;background:#F4F2EC;border:1px solid #BDBAB0;border-radius:8px;padding:32px}
+.spec h2{font-family:var(--font-cond);font-weight:700;font-size:24px;margin-bottom:8px}
+.spec h3{font-family:var(--font-cond);font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:.08em;margin:28px 0 10px}
+.spec table{border-collapse:collapse;width:100%;font-size:13px}
+.spec th,.spec td{border-bottom:1px solid #DDDAD1;padding:6px 10px 6px 0;text-align:left;vertical-align:top}
+.spec th{font-weight:600;color:#4F5256;font-size:12px}
+.spec code{font-family:var(--font-mono);font-size:12px}
+.sw-chip{display:inline-block;width:14px;height:14px;border-radius:3px;border:1px solid rgba(0,0,0,.25);vertical-align:-2px;margin-right:6px}
+.spec ul{padding-left:18px} .spec li{margin:3px 0}
+</style>
+</head>
+<body>
+
+<!-- Icônes (trait 2 px / grille 24, et 1,6 px / grille 16) -->
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <mask id="slashmask" maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+      <rect width="24" height="24" fill="#fff"/><path d="M3.5 3.5l17 17" stroke="#000" stroke-width="5"/>
+    </mask>
+  </defs>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24"><g mask="url(#slashmask)"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g><path d="M3.5 3.5l17 17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></symbol>
+  <symbol id="i-mic-nf" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 2.4"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-min" viewBox="0 0 16 16"><path d="M4 8h8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 16 16"><path d="M8 1.5l5.5 2v4c0 3.4-2.3 5.9-5.5 7-3.2-1.1-5.5-3.6-5.5-7v-4z" fill="currentColor"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.2l6.2 11.3H1.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.5v3.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="8" cy="11.6" r=".9" fill="currentColor"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 16 16"><path d="M6 4h6v6M12 4l-7.5 7.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-open" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 6h11" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-quit" viewBox="0 0 16 16"><path d="M8 2.5v5M4.6 4.6a4.8 4.8 0 1 0 6.8 0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+</svg>
+
+<!-- ============================ INTRO ============================ -->
+<section class="intro">
+  <h1><span></span>MicGarde — direction « Tally »</h1>
+  <p><b>Tally</b>, c'est la lampe de régie qui dit à tout le plateau si le micro est ouvert. Une seule lampe allumée suffit à lire l'état. Toute l'interface suit cette règle : graphite et ivoire, contrôles monochromes, <b>la couleur est réservée à l'état du micro</b> (vert signal = en direct, rouge = coupé, ambre = introuvable). Signature : la grande lampe ronde, les vumètres à segments façon matériel de studio, les intitulés en Plex Condensed comme une sérigraphie de rack.</p>
+  <p>Polices (toutes OFL) : <b>IBM Plex Sans</b> (interface), <b>IBM Plex Sans Condensed</b> (état et intitulés de section), <b>IBM Plex Mono</b> (valeurs, raccourcis, infos techniques). Fenêtre fixe <b>380 × 560 px</b>.</p>
+  <div class="why"><b>Pourquoi deux onglets « Micro » et « Réglages »</b>
+    L'onglet Micro répond à la seule question qu'on se pose en ouvrant la fenêtre : « est-ce que je suis coupé, et ma voix est-elle propre ? ».<br>
+    Les raccourcis et options, réglés une fois, partent dans Réglages : ils ne parasitent plus l'état et la réduction de bruit.<br>
+    L'installation du module audio prend la place de la réduction de bruit tant qu'elle manque, puis tient en une ligne de pied de fenêtre.</div>
+</section>
+
+<!-- ============================ ÉCRANS ============================ -->
+<div class="board-title">Fenêtre principale — taille réelle, 100 %</div>
+<div class="board">
+
+  <!-- 1 · EN DIRECT -->
+  <div class="frame">
+    <div class="cap">1 · En direct, réduction active<small>Cas normal. Toute la carte d'état est cliquable. Vumètres animés.</small></div>
+    <div class="win">
+      <div class="tb"><div class="mark"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab on">Micro</div><div class="tab">Réglages</div></div>
+      <div class="body">
+        <div class="hero live">
+          <div class="lamp"><svg class="ic"><use href="#i-mic"/></svg></div>
+          <div><div class="state">EN DIRECT</div><div class="hint">Clic ou <span class="kc">F2</span> pour couper</div></div>
+        </div>
+        <div class="flabel">Micro utilisé</div>
+        <div class="select"><span class="v">Microphone (3- USB MICROPHONE)</span><svg class="ic chev"><use href="#i-chev"/></svg></div>
+        <div class="meters">
+          <div class="m-l">Brut</div><div class="meter anim-raw"><i style="width:126px"></i></div><div class="m-v">−12 dB</div>
+          <div class="m-l">Nettoyé</div><div class="meter clean anim-clean"><i style="width:84px"></i></div><div class="m-v">−18 dB</div>
+        </div>
+        <div class="sec">
+          <div class="row"><div class="h">Réduction de bruit</div><div class="sw on" aria-label="Activée"></div></div>
+          <div class="row" style="margin-top:8px;min-height:20px"><div class="small">Intensité</div><div class="val">24 dB</div></div>
+          <div class="slider"><div class="track"><i style="width:30%"></i></div><div class="thumb" style="left:30%"></div></div>
+          <div class="ticks"><span>6</span><span>18</span><span>30</span><span>42</span><span>54</span><span>Max</span></div>
+          <div class="tech"><span class="dot"></span>Active · 2 % CPU · 48 kHz</div>
+        </div>
+      </div>
+      <div class="foot"><div class="l"><svg class="ic" style="width:14px;height:14px"><use href="#i-check"/></svg>Module audio installé</div><div>v1.4.0</div></div>
+    </div>
+  </div>
+
+  <!-- 2 · COUPÉ -->
+  <div class="frame">
+    <div class="cap">2 · Micro coupé<small>La carte devient pleine rouge : visible même du coin de l'œil. « Nettoyé » est vide, car plus rien ne sort.</small></div>
+    <div class="win">
+      <div class="tb"><div class="mark muted"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab on">Micro</div><div class="tab">Réglages</div></div>
+      <div class="body">
+        <div class="hero muted">
+          <div class="lamp"><svg class="ic"><use href="#i-mic-off"/></svg></div>
+          <div><div class="state">COUPÉ</div><div class="hint">Clic ou <span class="kc">F2</span> pour réactiver</div></div>
+        </div>
+        <div class="flabel">Micro utilisé</div>
+        <div class="select"><span class="v">Microphone (3- USB MICROPHONE)</span><svg class="ic chev"><use href="#i-chev"/></svg></div>
+        <div class="meters">
+          <div class="m-l">Brut</div><div class="meter anim-raw"><i style="width:112px"></i></div><div class="m-v">−14 dB</div>
+          <div class="m-l">Nettoyé</div><div class="meter clean off"><i style="width:0"></i></div><div class="m-v">coupé</div>
+        </div>
+        <div class="sec">
+          <div class="row"><div class="h">Réduction de bruit</div><div class="sw on"></div></div>
+          <div class="row" style="margin-top:8px;min-height:20px"><div class="small">Intensité</div><div class="val">24 dB</div></div>
+          <div class="slider"><div class="track"><i style="width:30%"></i></div><div class="thumb" style="left:30%"></div></div>
+          <div class="ticks"><span>6</span><span>18</span><span>30</span><span>42</span><span>54</span><span>Max</span></div>
+          <div class="tech"><span class="dot"></span>Active · 1 % CPU · 48 kHz</div>
+        </div>
+      </div>
+      <div class="foot"><div class="l"><svg class="ic" style="width:14px;height:14px"><use href="#i-check"/></svg>Module audio installé</div><div>v1.4.0</div></div>
+    </div>
+  </div>
+
+  <!-- 3 · ONBOARDING -->
+  <div class="frame">
+    <div class="cap">3 · Premier lancement, module non installé<small>Couper le micro marche déjà. L'installation prend la place de la réduction de bruit jusqu'à ce qu'elle soit faite.</small></div>
+    <div class="win">
+      <div class="tb"><div class="mark"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab on">Micro</div><div class="tab">Réglages</div></div>
+      <div class="body">
+        <div class="hero live">
+          <div class="lamp"><svg class="ic"><use href="#i-mic"/></svg></div>
+          <div><div class="state">EN DIRECT</div><div class="hint">Clic ou <span class="kc">F2</span> pour couper</div></div>
+        </div>
+        <div class="flabel">Micro utilisé</div>
+        <div class="select"><span class="v">Microphone (3- USB MICROPHONE)</span><svg class="ic chev"><use href="#i-chev"/></svg></div>
+        <div class="meters">
+          <div class="m-l">Brut</div><div class="meter"><i style="width:133px"></i></div><div class="m-v">−11 dB</div>
+          <div class="m-l">Nettoyé</div><div class="meter clean off"><i style="width:0"></i></div><div class="m-v">—</div>
+        </div>
+        <div class="onb">
+          <div class="h">Active la réduction de bruit</div>
+          <p>Discord, OBS et tes jeux reçoivent ta voix sans le bruit de fond. À faire une seule fois.</p>
+          <div class="acts"><div class="btn pri lg"><svg class="ic"><use href="#i-shield"/></svg>Installer</div><div class="btn ghost lg">Plus tard</div></div>
+          <div class="meta">Windows demandera l'accord administrateur.</div>
+        </div>
+      </div>
+      <div class="foot"><div class="l">Réduction de bruit non installée</div><div>v1.4.0</div></div>
+    </div>
+  </div>
+
+  <!-- 4 · INTROUVABLE -->
+  <div class="frame">
+    <div class="cap">4 · Micro introuvable<small>Ambre + bordure en pointillés + icône évidée : trois signaux, pas seulement la couleur.</small></div>
+    <div class="win">
+      <div class="tb"><div class="mark nf"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab on">Micro</div><div class="tab">Réglages</div></div>
+      <div class="body">
+        <div class="hero nf">
+          <div class="lamp"><svg class="ic"><use href="#i-mic-nf"/></svg></div>
+          <div><div class="state">INTROUVABLE</div><div class="hint">Rebranche le micro ou choisis-en un autre</div></div>
+        </div>
+        <div class="flabel">Micro utilisé</div>
+        <div class="select warn"><span class="v">Microphone (3- USB MICROPHONE)</span><span class="tag">débranché</span><svg class="ic chev"><use href="#i-chev"/></svg></div>
+        <div class="meters">
+          <div class="m-l">Brut</div><div class="meter off"><i style="width:0"></i></div><div class="m-v">—</div>
+          <div class="m-l">Nettoyé</div><div class="meter clean off"><i style="width:0"></i></div><div class="m-v">—</div>
+        </div>
+        <div class="sec">
+          <div class="row"><div class="h">Réduction de bruit</div><div class="sw on"></div></div>
+          <div class="row" style="margin-top:8px;min-height:20px"><div class="small">Intensité</div><div class="val">24 dB</div></div>
+          <div class="slider"><div class="track"><i style="width:30%"></i></div><div class="thumb" style="left:30%"></div></div>
+          <div class="ticks"><span>6</span><span>18</span><span>30</span><span>42</span><span>54</span><span>Max</span></div>
+          <div class="tech"><span class="dot hollow"></span>Inactive · aucun micro</div>
+        </div>
+      </div>
+      <div class="foot"><div class="l"><svg class="ic" style="width:14px;height:14px"><use href="#i-check"/></svg>Module audio installé</div><div>v1.4.0</div></div>
+    </div>
+  </div>
+
+  <!-- 5 · RÉGLAGES / CAPTURE -->
+  <div class="frame">
+    <div class="cap">5 · Réglages, capture d'un raccourci<small>Le champ passe en pointillés, le point clignote. Échap annule, Retour arrière désactive.</small></div>
+    <div class="win">
+      <div class="tb"><div class="mark"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab">Micro</div><div class="tab on">Réglages</div></div>
+      <div class="body">
+        <div class="sh">Raccourcis</div>
+        <div>
+          <div class="srow"><div class="lbl">Couper / réactiver</div>
+            <div class="key"><span class="kcap">CTRL</span><span class="plus">+</span><span class="kcap">F2</span></div></div>
+          <div class="srow"><div class="lbl">Push-to-talk</div>
+            <div style="display:flex;gap:4px;align-items:center"><div class="key capture"><span class="blink"></span>Appuie sur une touche…</div></div></div>
+        </div>
+        <div class="small" style="color:var(--text-3);margin-top:4px">Échap : annuler · Retour arrière : désactiver</div>
+
+        <div class="sh mt">Options</div>
+        <div>
+          <div class="srow"><div class="lbl">Bip à chaque changement</div><div class="sw on"></div></div>
+          <div class="srow navrow"><div class="lbl">Badge à l'écran</div>
+            <div class="r">Étiquette · haut droite<svg class="ic"><use href="#i-chev"/></svg></div></div>
+          <div class="srow"><div class="lbl">Démarrer micro coupé</div><div class="sw"></div></div>
+          <div class="srow"><div class="lbl">Lancer avec Windows</div><div class="sw on"></div></div>
+        </div>
+
+        <div class="sh mt">Système</div>
+        <div class="srow" style="border:0"><div class="lbl">Module audio Windows<div class="small" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Sur Microphone (3- USB MICROPHONE)</div></div>
+          <span class="pill"><svg class="ic"><use href="#i-check"/></svg>Actif</span></div>
+      </div>
+      <div class="foot"><div class="l">MicGarde 1.4.0 · <a href="#">GitHub <svg class="ic" style="width:12px;height:12px;display:inline;vertical-align:-1px"><use href="#i-ext"/></svg></a></div><span class="slint">Made with Slint</span></div>
+    </div>
+  </div>
+
+
+  <div class="frame">
+    <div class="cap">5b · Réglages › Badge à l'écran<small>S'ouvre depuis la ligne « Badge à l'écran ». Aperçu miniature de chaque style ; la flèche ramène aux réglages.</small></div>
+    <div class="win">
+      <div class="tb"><div class="mark"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab">Micro</div><div class="tab on">Réglages</div></div>
+      <div class="body">
+        <div class="back"><div class="ibtn" aria-label="Retour aux réglages"><svg class="ic"><use href="#i-chev"/></svg></div><div class="h">Badge à l'écran</div></div>
+        <div class="sh" style="margin-top:12px">Style</div>
+        <div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Aucun</div><div class="small">Rien ne s'affiche à l'écran</div></div><div class="pv"><span class="none">—</span></div></div><div class="rrow sel"><div class="radio on"></div><div class="lbl"><div>Étiquette</div><div class="small">Icône + « MICRO COUPÉ »</div></div><div class="pv"><b style="top:4px;right:4px;width:18px;height:6px;border-radius:1px"></b></div></div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Icône seule</div><div class="small">Carré de 28 px, le plus discret</div></div><div class="pv"><b style="top:4px;right:4px;width:6px;height:6px;border-radius:1px"></b></div></div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Barre</div><div class="small">Bande sur le bord haut ou bas</div></div><div class="pv"><b style="top:0;left:0;right:0;height:2px"></b><b style="top:0;left:22px;width:12px;height:4px;border-radius:0 0 1px 1px"></b></div></div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Cadre</div><div class="small">Liseré autour de l'écran</div></div><div class="pv"><b style="inset:0;background:transparent;border:2px solid var(--mute)"></b></div></div></div>
+        <div class="">
+          <div class="sh mt">Position</div>
+          <div class="srow" style="min-height:72px"><div class="lbl">En haut à droite<div class="small" style="color:var(--text-3)">4 coins, haut ou bas au centre</div></div><div class="pos6"><div class="corner"><span></span></div><div class="corner"><span></span></div><div class="corner sel"><span></span></div><div class="corner"><span></span></div><div class="corner"><span></span></div><div class="corner"><span></span></div></div></div>
+          <div class="srow" style="border-top:1px solid var(--line)"><div class="lbl">Afficher aussi en direct<div class="small" style="color:var(--text-3)">Badge vert quand le micro est ouvert</div></div><div class="sw"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="frame">
+    <div class="cap">5c · Badge désactivé (« Aucun »)<small>Position et option « en direct » restent visibles mais grisées : on comprend ce qu'on réactivera.</small></div>
+    <div class="win">
+      <div class="tb"><div class="mark"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab">Micro</div><div class="tab on">Réglages</div></div>
+      <div class="body">
+        <div class="back"><div class="ibtn" aria-label="Retour aux réglages"><svg class="ic"><use href="#i-chev"/></svg></div><div class="h">Badge à l'écran</div></div>
+        <div class="sh" style="margin-top:12px">Style</div>
+        <div><div class="rrow sel"><div class="radio on"></div><div class="lbl"><div>Aucun</div><div class="small">Rien ne s'affiche à l'écran</div></div><div class="pv"><span class="none">—</span></div></div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Étiquette</div><div class="small">Icône + « MICRO COUPÉ »</div></div><div class="pv"><b style="top:4px;right:4px;width:18px;height:6px;border-radius:1px"></b></div></div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Icône seule</div><div class="small">Carré de 28 px, le plus discret</div></div><div class="pv"><b style="top:4px;right:4px;width:6px;height:6px;border-radius:1px"></b></div></div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Barre</div><div class="small">Bande sur le bord haut ou bas</div></div><div class="pv"><b style="top:0;left:0;right:0;height:2px"></b><b style="top:0;left:22px;width:12px;height:4px;border-radius:0 0 1px 1px"></b></div></div><div class="rrow"><div class="radio"></div><div class="lbl"><div>Cadre</div><div class="small">Liseré autour de l'écran</div></div><div class="pv"><b style="inset:0;background:transparent;border:2px solid var(--mute)"></b></div></div></div>
+        <div class="is-dis">
+          <div class="sh mt">Position</div>
+          <div class="srow" style="min-height:72px"><div class="lbl">Aucun badge<div class="small" style="color:var(--text-3)">4 coins, haut ou bas au centre</div></div><div class="pos6"><div class="corner"><span></span></div><div class="corner"><span></span></div><div class="corner"><span></span></div><div class="corner"><span></span></div><div class="corner"><span></span></div><div class="corner"><span></span></div></div></div>
+          <div class="srow" style="border-top:1px solid var(--line)"><div class="lbl">Afficher aussi en direct<div class="small" style="color:var(--text-3)">Badge vert quand le micro est ouvert</div></div><div class="sw"></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <!-- Thème clair -->
+  <div class="frame">
+    <div class="cap">Thème clair · écran 1<small>Mêmes jetons ; le vert de la lampe reste vif, le texte « EN DIRECT » passe en vert foncé (5,5:1).</small></div>
+    <div class="win light">
+      <div class="tb"><div class="mark"></div><div class="name">MicGarde</div>
+        <div class="wbtns"><div class="wb"><svg class="ic"><use href="#i-min"/></svg></div><div class="wb"><svg class="ic"><use href="#i-x"/></svg></div></div></div>
+      <div class="tabs"><div class="tab on">Micro</div><div class="tab">Réglages</div></div>
+      <div class="body">
+        <div class="hero live">
+          <div class="lamp"><svg class="ic"><use href="#i-mic"/></svg></div>
+          <div><div class="state">EN DIRECT</div><div class="hint">Clic ou <span class="kc">F2</span> pour couper</div></div>
+        </div>
+        <div class="flabel">Micro utilisé</div>
+        <div class="select"><span class="v">Microphone (3- USB MICROPHONE)</span><svg class="ic chev"><use href="#i-chev"/></svg></div>
+        <div class="meters">
+          <div class="m-l">Brut</div><div class="meter anim-raw"><i style="width:126px"></i></div><div class="m-v">−12 dB</div>
+          <div class="m-l">Nettoyé</div><div class="meter clean anim-clean"><i style="width:84px"></i></div><div class="m-v">−18 dB</div>
+        </div>
+        <div class="sec">
+          <div class="row"><div class="h">Réduction de bruit</div><div class="sw on"></div></div>
+          <div class="row" style="margin-top:8px;min-height:20px"><div class="small">Intensité</div><div class="val">24 dB</div></div>
+          <div class="slider"><div class="track"><i style="width:30%"></i></div><div class="thumb" style="left:30%"></div></div>
+          <div class="ticks"><span>6</span><span>18</span><span>30</span><span>42</span><span>54</span><span>Max</span></div>
+          <div class="tech"><span class="dot" style="background:var(--seg-clean)"></span>Active · 2 % CPU · 48 kHz</div>
+        </div>
+      </div>
+      <div class="foot"><div class="l"><svg class="ic" style="width:14px;height:14px"><use href="#i-check"/></svg>Module audio installé</div><div>v1.4.0</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================ MODULE : ÉTATS ============================ -->
+<div class="board-title">Module audio Windows — les 6 états, dans l'emplacement « réduction de bruit » (340 px)</div>
+<div class="board">
+  <div class="sheet">
+    <div class="slot"><div class="slot-t">A · non installé</div>
+      <div style="font-size:12px;color:var(--text-2)">Bloc d'onboarding de l'écran 3 (bouton « Installer » + écusson administrateur). Pied : « Réduction de bruit non installée ».</div></div>
+    <div class="slot"><div class="slot-t">B · installation en cours</div>
+      <div class="row"><div class="h">Installation…</div></div>
+      <div class="progress"><i></i></div>
+      <div class="notice"><span class="grow">Accepte la demande de Windows pour continuer.</span></div></div>
+    <div class="slot"><div class="slot-t">C · installé, en attente</div>
+      <div class="row"><div class="h">Réduction de bruit</div><div class="sw on"></div></div>
+      <div class="tech"><span class="dot hollow"></span>Prête · aucune appli n'écoute le micro</div></div>
+    <div class="slot"><div class="slot-t">D · actif (cas normal)</div>
+      <div class="row"><div class="h">Réduction de bruit</div><div class="sw on"></div></div>
+      <div class="tech"><span class="dot"></span>Active · 2 % CPU · 48 kHz</div>
+      <div style="font-size:11px;color:var(--text-3);margin-top:8px">+ une ligne discrète dans le pied de fenêtre, rien d'autre.</div></div>
+  </div>
+  <div class="sheet">
+    <div class="slot"><div class="slot-t">E · installé sur un autre micro</div>
+      <div class="row"><div class="h">Réduction de bruit</div><div class="sw on dis"></div></div>
+      <div class="notice w"><svg class="ic"><use href="#i-warn"/></svg><span class="grow">Installée sur « Casque (Arctis 7 Chat) », pas sur ce micro.</span></div>
+      <div style="margin-top:10px;padding-left:24px"><div class="btn sec"><svg class="ic"><use href="#i-shield"/></svg>Déplacer sur ce micro</div></div></div>
+    <div class="slot"><div class="slot-t">F · erreur</div>
+      <div class="row"><div class="h">Réduction de bruit</div><div class="sw dis"></div></div>
+      <div class="notice e"><svg class="ic"><use href="#i-warn"/></svg><span class="grow">L'installation a échoué : autorisation refusée.</span></div>
+      <div style="margin-top:10px;padding-left:24px;display:flex;gap:8px;align-items:center"><div class="btn sec">Réessayer</div><div class="btn ghost">Détails</div></div></div>
+    <div class="slot"><div class="slot-t">Pied de fenêtre selon l'état</div>
+      <div style="font-family:var(--font-mono);font-size:11px;line-height:20px;color:var(--text-3)">A · Réduction de bruit non installée<br>B · Installation…<br>C/D · ✓ Module audio installé<br>E · ⚠ Module sur un autre micro<br>F · ⚠ Module : erreur</div></div>
+  </div>
+</div>
+
+<!-- ============================ COMPOSANTS ============================ -->
+<div class="board-title">Composants et états</div>
+<div class="sheet" style="display:inline-block">
+  <div class="comp">
+    <div></div><div class="hd">repos</div><div class="hd">survol</div><div class="hd">appuyé</div><div class="hd">désactivé</div>
+
+    <div class="nm">Bouton principal</div>
+    <div><div class="btn pri">Installer</div></div><div><div class="btn pri hover">Installer</div></div><div><div class="btn pri press">Installer</div></div><div><div class="btn pri dis">Installer</div></div>
+
+    <div class="nm">Bouton secondaire</div>
+    <div><div class="btn sec">Réessayer</div></div><div><div class="btn sec hover">Réessayer</div></div><div><div class="btn sec press">Réessayer</div></div><div><div class="btn sec dis">Réessayer</div></div>
+
+    <div class="nm">Interrupteur off</div>
+    <div><div class="sw"></div></div><div><div class="sw hover"></div></div><div><div class="sw press"></div></div><div><div class="sw dis"></div></div>
+    <div class="nm">Interrupteur on</div>
+    <div><div class="sw on"></div></div><div><div class="sw on hover"></div></div><div><div class="sw on press"></div></div><div><div class="sw on dis"></div></div>
+
+    <div class="nm">Curseur</div>
+    <div><div class="slider mini-slider"><div class="track"><i style="width:40%"></i></div><div class="thumb" style="left:40%"></div></div></div>
+    <div><div class="slider mini-slider"><div class="track"><i style="width:40%"></i></div><div class="thumb" style="left:40%;width:20px;height:20px;margin:-10px 0 0 -10px;background:var(--ctl-hover)"></div></div></div>
+    <div><div class="slider mini-slider"><div class="track"><i style="width:40%"></i></div><div class="thumb" style="left:40%;background:var(--ctl-press);border-color:var(--bg);outline:1px solid var(--ctl);outline-offset:2px"></div></div></div>
+    <div><div class="slider mini-slider" style="opacity:.4"><div class="track"><i style="width:40%;background:var(--text-2)"></i></div><div class="thumb" style="left:40%;background:var(--text-2)"></div></div></div>
+
+    <div class="nm">Liste déroulante</div>
+    <div><div class="select" style="height:32px"><span class="v">Microphone (3- USB…</span><svg class="ic chev"><use href="#i-chev"/></svg></div></div>
+    <div><div class="select" style="height:32px;background:var(--surface-2);border-color:var(--line-strong)"><span class="v">Microphone (3- USB…</span><svg class="ic chev"><use href="#i-chev"/></svg></div></div>
+    <div><div class="select" style="height:32px;border-color:var(--ctl)"><span class="v">Microphone (3- USB…</span><svg class="ic chev" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></div></div>
+    <div><div class="select" style="height:32px;color:var(--text-dis);background:transparent"><span class="v">Aucun micro</span><svg class="ic chev"><use href="#i-chev"/></svg></div></div>
+
+    <div class="nm">Champ raccourci</div>
+    <div><div class="key" style="min-width:0"><span class="kcap">CTRL</span><span class="plus">+</span><span class="kcap">F2</span></div></div>
+    <div><div class="key hover" style="min-width:0"><span class="kcap">CTRL</span><span class="plus">+</span><span class="kcap">F2</span></div></div>
+    <div><div class="key capture" style="min-width:0"><span class="blink"></span>Appuie…</div></div>
+    <div><div class="key dis" style="min-width:0">Désactivé</div></div>
+
+    <div class="nm">Vumètre</div>
+    <div style="grid-column:span 2"><div class="meter" style="width:280px"><i style="width:168px"></i></div><div class="hd" style="margin-top:6px">brut · segments 5 px + 2 px</div></div>
+    <div style="grid-column:span 2"><div class="meter clean" style="width:280px"><i style="width:280px;background:linear-gradient(90deg,transparent 0 238px,var(--seg-hot) 238px),repeating-linear-gradient(90deg,var(--seg-clean) 0 5px,transparent 5px 7px);-webkit-mask:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 7px);mask:repeating-linear-gradient(90deg,#000 0 5px,transparent 5px 7px)"></i></div><div class="hd" style="margin-top:6px">nettoyé · 6 derniers segments ambre (&gt; −3 dB)</div></div>
+  </div>
+
+  <div style="display:flex;gap:40px;margin-top:28px;align-items:flex-start">
+    <div><div class="hd" style="font-family:var(--font-mono);font-size:11px;color:var(--text-3)">Liste ouverte (noms longs : ellipse + info-bulle)</div>
+      <div class="menu-list">
+        <div class="mi"><span class="chk"><svg class="ic"><use href="#i-check"/></svg></span><span class="v">Microphone (3- USB MICROPHONE)</span></div>
+        <div class="mi hl"><span class="chk"></span><span class="v">Casque pour communication (Arctis 7 Chat)</span></div>
+        <div class="mi"><span class="chk"></span><span class="v">Réseau de microphones (Realtek(R) Audio)</span></div>
+        <div class="mi"><span class="chk"></span><span class="v" style="color:var(--text-2)">Par défaut de Windows</span></div>
+      </div></div>
+    <div><div class="hd" style="font-family:var(--font-mono);font-size:11px;color:var(--text-3)">Carte d'état : survol / appuyé</div>
+      <div style="display:flex;gap:12px;margin-top:4px">
+        <div class="hero live" style="width:150px;height:56px;padding:0 12px;background:var(--live-hover);border-color:var(--live)"><div class="state" style="font-size:15px;line-height:18px">SURVOL</div></div>
+        <div class="hero muted" style="width:150px;height:56px;padding:0 12px;background:var(--mute-press)"><div class="state" style="font-size:15px;line-height:18px">APPUYÉ</div></div>
+      </div></div>
+  </div>
+</div>
+
+<!-- ============================ ZONE DE NOTIFICATION ============================ -->
+<div class="board-title">6 · Icône de notification et menu clic droit</div>
+<div class="trayzone">
+  <div class="sheet" style="width:420px">
+    <div class="trio">
+      <figure><div class="big"><svg viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3.5" fill="#B5F23D"/><rect x="6" y="2.5" width="4" height="7" rx="2" fill="#121314"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2" stroke="#121314" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg></div>En direct</figure>
+      <figure><div class="big"><svg viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3.5" fill="#E5483F"/><rect x="6" y="2.5" width="4" height="7" rx="2" fill="#fff"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M3 3l10 10" stroke="#E5483F" stroke-width="3.4"/><path d="M3 3l10 10" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg></div>Coupé</figure>
+      <figure><div class="big"><svg viewBox="0 0 16 16"><rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3" fill="none" stroke="#F0B44C" stroke-width="1.5"/><text x="8" y="12" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="700" font-size="10.5" fill="#F0B44C">?</text></svg></div>Introuvable</figure>
+    </div>
+    <div style="font-size:12px;color:var(--text-2);margin:16px 0 8px">Taille réelle 16 × 16, barre des tâches sombre puis claire :</div>
+    <div class="taskbar dk"><span style="opacity:.7">^</span>
+      <svg width="16" height="16" viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3.5" fill="#B5F23D"/><rect x="6" y="2.5" width="4" height="7" rx="2" fill="#121314"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2" stroke="#121314" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>
+      <svg width="16" height="16" viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3.5" fill="#E5483F"/><rect x="6" y="2.5" width="4" height="7" rx="2" fill="#fff"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M3 3l10 10" stroke="#E5483F" stroke-width="3.4"/><path d="M3 3l10 10" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3" fill="none" stroke="#F0B44C" stroke-width="1.5"/><text x="8" y="12" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="700" font-size="10.5" fill="#F0B44C">?</text></svg>
+      <span style="margin-left:auto;text-align:right;line-height:15px">09:42<br>30/11/2026</span></div>
+    <div class="taskbar lt" style="margin-top:8px"><span style="opacity:.7">^</span>
+      <svg width="16" height="16" viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3.5" fill="#B5F23D" stroke="#5E9A0A"/><rect x="6" y="2.5" width="4" height="7" rx="2" fill="#121314"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2" stroke="#121314" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>
+      <svg width="16" height="16" viewBox="0 0 16 16"><rect x=".5" y=".5" width="15" height="15" rx="3.5" fill="#D93B33"/><rect x="6" y="2.5" width="4" height="7" rx="2" fill="#fff"/><path d="M4 7.5a4 4 0 0 0 8 0M8 11.5v2" stroke="#fff" stroke-width="1.4" fill="none" stroke-linecap="round"/><path d="M3 3l10 10" stroke="#D93B33" stroke-width="3.4"/><path d="M3 3l10 10" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <svg width="16" height="16" viewBox="0 0 16 16"><rect x="1.25" y="1.25" width="13.5" height="13.5" rx="3" fill="none" stroke="#A86F0C" stroke-width="1.5"/><text x="8" y="12" text-anchor="middle" font-family="Segoe UI,Arial" font-weight="700" font-size="10.5" fill="#A86F0C">?</text></svg>
+      <span style="margin-left:auto;text-align:right;line-height:15px">09:42<br>30/11/2026</span></div>
+    <div style="font-size:12px;color:var(--text-3);margin-top:10px">Formes distinctes : plein / plein barré / contour + « ? ». Variante claire : contour vert foncé et ambre foncé. Info-bulle : « MicGarde — En direct ».</div>
+  </div>
+
+  <div class="sheet" style="padding:16px">
+    <div style="width:240px;background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:4px">
+      <div class="mi" style="font-weight:600"><svg class="ic" style="color:var(--text-2)"><use href="#i-open"/></svg>Ouvrir MicGarde</div>
+      <div class="mi hl"><svg class="ic" style="color:var(--text-2)"><use href="#i-mic-off"/></svg>Couper le micro<span class="r">F2</span></div>
+      <div class="mi"><span class="chk"><svg class="ic"><use href="#i-check"/></svg></span>Réduction de bruit</div>
+      <div class="sep"></div>
+      <div class="mi"><svg class="ic" style="color:var(--text-2)"><use href="#i-quit"/></svg>Quitter</div>
+    </div>
+    <div style="font-size:12px;color:var(--text-3);margin-top:12px;max-width:240px">Items 32 px. Le libellé suit l'état : « Réactiver le micro » quand il est coupé. Ligne survolée : fond <code>--surface-2</code>.</div>
+  </div>
+</div>
+
+<!-- ============================ BADGE ============================ -->
+<div class="board-title">7 · Badge « micro coupé » par-dessus un jeu — style Étiquette (défaut), taille réelle</div>
+<div class="game">
+  <!-- scène neutre en aplats -->
+  <div style="position:absolute;left:0;right:0;top:0;height:200px;background:#C8DCE6"></div>
+  <div style="position:absolute;left:-40px;top:150px;width:420px;height:140px;background:#7E9A80;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:260px;top:170px;width:460px;height:120px;background:#5F7D66;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4C5E4E"></div>
+  <div style="position:absolute;left:470px;top:60px;width:60px;height:60px;border-radius:50%;background:#FFF3C9"></div>
+  <div style="position:absolute;left:316px;top:176px;width:8px;height:8px;border:2px solid #fff;border-radius:50%"></div>
+  <div style="position:absolute;left:20px;bottom:20px;width:160px;height:10px;background:rgba(255,255,255,.85);border-radius:2px"></div>
+  <div style="position:absolute;left:20px;bottom:36px;width:110px;height:10px;background:rgba(255,255,255,.55);border-radius:2px"></div>
+  <div style="position:absolute;right:20px;bottom:20px;width:70px;height:26px;background:rgba(0,0,0,.4);border-radius:4px"></div>
+  <div class="badge" style="top:16px;right:16px"><svg class="ic"><use href="#i-mic-off"/></svg>MICRO COUPÉ</div>
+</div>
+<div class="minis">
+  <div class="mini"><b style="top:6px;left:6px"></b></div>
+  <div class="mini sel"><b style="top:6px;right:6px"></b></div>
+  <div class="mini"><b style="bottom:6px;left:6px"></b></div>
+  <div class="mini"><b style="bottom:6px;right:6px"></b></div>
+  <div class="mini"><b style="top:6px;left:58px"></b></div>
+  <div class="mini"><b style="bottom:6px;left:58px"></b></div>
+</div>
+<div style="font-size:12px;color:#55575B;margin-top:10px;max-width:640px">Hauteur 28 px, marge 16 px du bord, opacité 94 %, contour noir 50 % pour rester lisible sur un ciel clair comme sur une scène sombre. Fenêtre sans focus, transparente aux clics. Apparition : fondu d'opacité 120 ms. Caché quand le micro est en direct, sauf si l'option « Afficher aussi en direct » est cochée. Les 6 positions possibles sont ci-dessus.</div>
+<div style="font-family:var(--font-cond);font-weight:700;font-size:13px;letter-spacing:.1em;text-transform:uppercase;margin-top:32px;color:#4A4C50">Autres dispositions (aperçus réduits à 50 %)</div>
+<div class="thumbs"><figure><div class="tbox"><div class="game">
+  <!-- scène neutre en aplats -->
+  <div style="position:absolute;left:0;right:0;top:0;height:200px;background:#C8DCE6"></div>
+  <div style="position:absolute;left:-40px;top:150px;width:420px;height:140px;background:#7E9A80;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:260px;top:170px;width:460px;height:120px;background:#5F7D66;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4C5E4E"></div>
+  <div style="position:absolute;left:470px;top:60px;width:60px;height:60px;border-radius:50%;background:#FFF3C9"></div>
+  <div style="position:absolute;left:316px;top:176px;width:8px;height:8px;border:2px solid #fff;border-radius:50%"></div>
+  <div style="position:absolute;left:20px;bottom:20px;width:160px;height:10px;background:rgba(255,255,255,.85);border-radius:2px"></div>
+  <div style="position:absolute;left:20px;bottom:36px;width:110px;height:10px;background:rgba(255,255,255,.55);border-radius:2px"></div>
+  <div style="position:absolute;right:20px;bottom:20px;width:70px;height:26px;background:rgba(0,0,0,.4);border-radius:4px"></div>
+  <div class="badge icon" style="top:16px;right:16px"><svg class="ic"><use href="#i-mic-off"/></svg></div></div></div><figcaption><b>Icône seule</b><br><small>28 × 28, sans texte : forme barrée + rouge.</small></figcaption></figure><figure><div class="tbox"><div class="game">
+  <!-- scène neutre en aplats -->
+  <div style="position:absolute;left:0;right:0;top:0;height:200px;background:#C8DCE6"></div>
+  <div style="position:absolute;left:-40px;top:150px;width:420px;height:140px;background:#7E9A80;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:260px;top:170px;width:460px;height:120px;background:#5F7D66;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4C5E4E"></div>
+  <div style="position:absolute;left:470px;top:60px;width:60px;height:60px;border-radius:50%;background:#FFF3C9"></div>
+  <div style="position:absolute;left:316px;top:176px;width:8px;height:8px;border:2px solid #fff;border-radius:50%"></div>
+  <div style="position:absolute;left:20px;bottom:20px;width:160px;height:10px;background:rgba(255,255,255,.85);border-radius:2px"></div>
+  <div style="position:absolute;left:20px;bottom:36px;width:110px;height:10px;background:rgba(255,255,255,.55);border-radius:2px"></div>
+  <div style="position:absolute;right:20px;bottom:20px;width:70px;height:26px;background:rgba(0,0,0,.4);border-radius:4px"></div>
+  <div class="badge" style="top:16px;left:50%;transform:translateX(-50%)"><svg class="ic"><use href="#i-mic-off"/></svg>MICRO COUPÉ</div></div></div><figcaption><b>Étiquette · haut centre</b><br><small>Centrée, à 16 px du bord.</small></figcaption></figure><figure><div class="tbox"><div class="game">
+  <!-- scène neutre en aplats -->
+  <div style="position:absolute;left:0;right:0;top:0;height:200px;background:#C8DCE6"></div>
+  <div style="position:absolute;left:-40px;top:150px;width:420px;height:140px;background:#7E9A80;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:260px;top:170px;width:460px;height:120px;background:#5F7D66;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4C5E4E"></div>
+  <div style="position:absolute;left:470px;top:60px;width:60px;height:60px;border-radius:50%;background:#FFF3C9"></div>
+  <div style="position:absolute;left:316px;top:176px;width:8px;height:8px;border:2px solid #fff;border-radius:50%"></div>
+  <div style="position:absolute;left:20px;bottom:20px;width:160px;height:10px;background:rgba(255,255,255,.85);border-radius:2px"></div>
+  <div style="position:absolute;left:20px;bottom:36px;width:110px;height:10px;background:rgba(255,255,255,.55);border-radius:2px"></div>
+  <div style="position:absolute;right:20px;bottom:20px;width:70px;height:26px;background:rgba(0,0,0,.4);border-radius:4px"></div>
+  <div class="bbar top"><span><svg class="ic"><use href="#i-mic-off"/></svg>MICRO COUPÉ</span></div></div></div><figcaption><b>Barre · haut</b><br><small>4 px sur toute la largeur + onglet 22 px.</small></figcaption></figure><figure><div class="tbox"><div class="game">
+  <!-- scène neutre en aplats -->
+  <div style="position:absolute;left:0;right:0;top:0;height:200px;background:#C8DCE6"></div>
+  <div style="position:absolute;left:-40px;top:150px;width:420px;height:140px;background:#7E9A80;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:260px;top:170px;width:460px;height:120px;background:#5F7D66;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4C5E4E"></div>
+  <div style="position:absolute;left:470px;top:60px;width:60px;height:60px;border-radius:50%;background:#FFF3C9"></div>
+  <div style="position:absolute;left:316px;top:176px;width:8px;height:8px;border:2px solid #fff;border-radius:50%"></div>
+  <div style="position:absolute;left:20px;bottom:20px;width:160px;height:10px;background:rgba(255,255,255,.85);border-radius:2px"></div>
+  <div style="position:absolute;left:20px;bottom:36px;width:110px;height:10px;background:rgba(255,255,255,.55);border-radius:2px"></div>
+  <div style="position:absolute;right:20px;bottom:20px;width:70px;height:26px;background:rgba(0,0,0,.4);border-radius:4px"></div>
+  <div class="bbar bottom"><span><svg class="ic"><use href="#i-mic-off"/></svg>MICRO COUPÉ</span></div></div></div><figcaption><b>Barre · bas</b><br><small>Même chose, collée au bord bas.</small></figcaption></figure><figure><div class="tbox"><div class="game">
+  <!-- scène neutre en aplats -->
+  <div style="position:absolute;left:0;right:0;top:0;height:200px;background:#C8DCE6"></div>
+  <div style="position:absolute;left:-40px;top:150px;width:420px;height:140px;background:#7E9A80;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:260px;top:170px;width:460px;height:120px;background:#5F7D66;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4C5E4E"></div>
+  <div style="position:absolute;left:470px;top:60px;width:60px;height:60px;border-radius:50%;background:#FFF3C9"></div>
+  <div style="position:absolute;left:316px;top:176px;width:8px;height:8px;border:2px solid #fff;border-radius:50%"></div>
+  <div style="position:absolute;left:20px;bottom:20px;width:160px;height:10px;background:rgba(255,255,255,.85);border-radius:2px"></div>
+  <div style="position:absolute;left:20px;bottom:36px;width:110px;height:10px;background:rgba(255,255,255,.55);border-radius:2px"></div>
+  <div style="position:absolute;right:20px;bottom:20px;width:70px;height:26px;background:rgba(0,0,0,.4);border-radius:4px"></div>
+  <div class="bframe"></div><div class="badge icon" style="top:12px;right:12px"><svg class="ic"><use href="#i-mic-off"/></svg></div></div></div><figcaption><b>Cadre</b><br><small>Liseré 3 px + icône dans le coin choisi.</small></figcaption></figure><figure><div class="tbox"><div class="game">
+  <!-- scène neutre en aplats -->
+  <div style="position:absolute;left:0;right:0;top:0;height:200px;background:#C8DCE6"></div>
+  <div style="position:absolute;left:-40px;top:150px;width:420px;height:140px;background:#7E9A80;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:260px;top:170px;width:460px;height:120px;background:#5F7D66;border-radius:50% 50% 0 0"></div>
+  <div style="position:absolute;left:0;right:0;bottom:0;height:90px;background:#4C5E4E"></div>
+  <div style="position:absolute;left:470px;top:60px;width:60px;height:60px;border-radius:50%;background:#FFF3C9"></div>
+  <div style="position:absolute;left:316px;top:176px;width:8px;height:8px;border:2px solid #fff;border-radius:50%"></div>
+  <div style="position:absolute;left:20px;bottom:20px;width:160px;height:10px;background:rgba(255,255,255,.85);border-radius:2px"></div>
+  <div style="position:absolute;left:20px;bottom:36px;width:110px;height:10px;background:rgba(255,255,255,.55);border-radius:2px"></div>
+  <div style="position:absolute;right:20px;bottom:20px;width:70px;height:26px;background:rgba(0,0,0,.4);border-radius:4px"></div>
+  <div class="badge live" style="top:16px;right:16px"><svg class="ic"><use href="#i-mic"/></svg>EN DIRECT</div></div></div><figcaption><b>Option « afficher aussi en direct »</b><br><small>Même style, fond vert, texte « EN DIRECT ».</small></figcaption></figure></div>
+
+<!-- ============================ SPEC ============================ -->
+<section class="spec">
+  <h2>Spec — direction « Tally »</h2>
+  <p>Règle de base : <b>la couleur ne sert qu'à l'état du micro.</b> Tous les contrôles sont en ivoire et graphite. Un état est toujours doublé d'un mot et d'une forme d'icône.</p>
+
+  <h3>Palette (sombre / clair)</h3>
+  <table>
+    <tr><th>Jeton</th><th>Sombre</th><th>Clair</th><th>Usage</th></tr>
+    <tr><td><code>--bg</code></td><td><span class="sw-chip" style="background:#121314"></span>#121314</td><td><span class="sw-chip" style="background:#F4F2EC"></span>#F4F2EC</td><td>Fond de fenêtre</td></tr>
+    <tr><td><code>--surface</code> / <code>-2</code> / <code>-3</code></td><td>#1A1B1D / #222427 / #2C2E32</td><td>#FFFFFF / #ECEAE3 / #DEDBD2</td><td>Champs, menus · survol, touches · rails</td></tr>
+    <tr><td><code>--line</code> / <code>--line-strong</code></td><td>#2C2E31 / #3F4247</td><td>#DDDAD1 / #BDBAB0</td><td>Séparateurs / bordures de contrôles</td></tr>
+    <tr><td><code>--text</code> / <code>-2</code> / <code>-3</code></td><td><span class="sw-chip" style="background:#ECEAE4"></span>#ECEAE4 / #A6A8AB / #888B90</td><td>#17181A / #4F5256 / #65686C</td><td>Texte principal / secondaire / technique (tous ≥ 4,5:1)</td></tr>
+    <tr><td><code>--text-dis</code></td><td>#5C5F64</td><td>#A5A7A9</td><td>Désactivé</td></tr>
+    <tr><td><code>--ctl</code> / hover / press</td><td>#ECEAE4 / #FFFFFF / #CBC8BF</td><td>#17181A / #000000 / #3A3C3F</td><td>Bouton principal, interrupteur on, curseur</td></tr>
+    <tr><td><code>--live</code> / <code>-ink</code> / <code>-tint</code> / <code>-line</code></td><td><span class="sw-chip" style="background:#B5F23D"></span>#B5F23D / #B5F23D / #1A220E / #56731F</td><td>#B5F23D / #3D6B00 / #EEF6D8 / #9BC24A</td><td>En direct</td></tr>
+    <tr><td><code>--mute</code> / <code>-ink</code> / hover / press</td><td><span class="sw-chip" style="background:#E5483F"></span>#E5483F / #FF7A70 / #EE5A51 / #C93A32</td><td>#D93B33 / #B4261F / #E14A42 / #BD2F28</td><td>Coupé (blanc sur #E5483F : 4,75:1)</td></tr>
+    <tr><td><code>--warn</code> / <code>-ink</code> / <code>-tint</code> / <code>-line</code></td><td><span class="sw-chip" style="background:#F0B44C"></span>#F0B44C / #F0B44C / #211B0F / #7A5D24</td><td>#C98A1C / #8A5A00 / #FBF0DA / #D9A852</td><td>Introuvable, avertissements</td></tr>
+    <tr><td><code>--seg-off/raw/clean/hot</code></td><td>#25272A / #A6A8AB / #B5F23D / #F0B44C</td><td>#E2DFD6 / #6B6E72 / #5E9A0A / #C98A1C</td><td>Vumètres</td></tr>
+  </table>
+
+  <h3>Typographie</h3>
+  <table>
+    <tr><th>Usage</th><th>Famille</th><th>Taille / interligne</th><th>Graisse</th></tr>
+    <tr><td>Mot d'état (EN DIRECT…)</td><td>IBM Plex Sans Condensed</td><td>30 / 32 px, +0,02 em</td><td>700</td></tr>
+    <tr><td>Titre de bloc (Réduction de bruit)</td><td>IBM Plex Sans</td><td>15 / 20 px</td><td>600</td></tr>
+    <tr><td>Corps, libellés, onglets, boutons</td><td>IBM Plex Sans</td><td>13 / 18 px</td><td>400 · onglets 500 · boutons 600</td></tr>
+    <tr><td>Aides, libellés de champ</td><td>IBM Plex Sans</td><td>12 / 16 px</td><td>400</td></tr>
+    <tr><td>Intitulés de section (RACCOURCIS)</td><td>IBM Plex Sans Condensed, capitales</td><td>12 / 16 px, +0,08 em</td><td>600</td></tr>
+    <tr><td>Valeurs (24 dB), touches</td><td>IBM Plex Mono</td><td>13 px / touches 12 px</td><td>500</td></tr>
+    <tr><td>Infos techniques, graduations, pied</td><td>IBM Plex Mono (pied : Plex Sans)</td><td>11 / 16 px</td><td>400</td></tr>
+  </table>
+  <p style="font-size:12px;color:#55575B;margin-top:6px">Repli sans intégration : Bahnschrift SemiCondensed (état), Segoe UI (interface), Consolas (mono).</p>
+
+  <h3>Grille et mesures</h3>
+  <ul>
+    <li>Grille de 4 px : 4 · 6 · 8 · 12 · 16 · 20 · 24. Marges latérales 20 px, haut du contenu 16 px.</li>
+    <li>Fenêtre 380 × 560 · barre de titre 36 · onglets 40 · pied 32 · carte d'état 120 (lampe Ø 64, icône 28) · liste 36 · ligne de réglage 40 (badge : 72).</li>
+    <li>Rayons : 3 (touches dans le texte, marque) · 4 (touches, items) · 6 (champs, boutons) · 8 (fenêtre, menu) · 10 (carte d'état, onboarding) · pilule (interrupteur).</li>
+    <li>Aucune ombre. Les niveaux se lisent par le fond (bg → surface → surface-2) et les bordures 1 px.</li>
+    <li>Animations : couleur et fond 120 ms ; position du bouton d'interrupteur 140 ms ; vumètres à 30 images/s, par segments entiers ; clignotement de capture 1 s en créneau.</li>
+  </ul>
+
+  <h3>Composants</h3>
+  <table>
+    <tr><th>Composant</th><th>Repos</th><th>Survol</th><th>Appuyé</th><th>Désactivé</th></tr>
+    <tr><td><b>Carte d'état</b> 340×120, cliquable entière</td><td>Direct : fond live-tint, bord live-line · Coupé : fond mute plein, texte blanc · Introuvable : fond warn-tint, bord pointillé warn-line</td><td>Direct : fond live-hover, bord live · Coupé : mute-hover</td><td>Coupé : mute-press · Direct : fond live-tint, bord live 2 px</td><td>— (introuvable = non cliquable, curseur normal)</td></tr>
+    <tr><td><b>Bouton principal</b> h 32 (36 en onboarding), pad 12/16</td><td>fond ctl, texte on-ctl</td><td>ctl-hover</td><td>ctl-press</td><td>fond surface-3, texte text-dis</td></tr>
+    <tr><td><b>Bouton secondaire</b></td><td>transparent, bord line-strong</td><td>fond surface-2</td><td>fond surface-3</td><td>texte text-dis, bord line</td></tr>
+    <tr><td><b>Interrupteur</b> 40×22, bouton Ø 14 à 3 px du bord ; toute la ligne est cliquable</td><td>off : rail surface-3, bord line-strong, bouton text-2 à gauche · on : rail ctl, bouton on-ctl à droite</td><td>off : bord #5A5E63 · on : rail ctl-hover</td><td>bouton élargi à 18 px</td><td>opacité 40 %</td></tr>
+    <tr><td><b>Curseur</b> rail 4 px, 11 crans (6→60 par 6, puis Max), poignée Ø 18 avec anneau 3 px couleur bg, zone de clic 28 px de haut</td><td>remplissage ctl, poignée ctl</td><td>poignée Ø 20, ctl-hover</td><td>poignée ctl-press + anneau extérieur 1 px ctl à 2 px</td><td>opacité 40 %, remplissage text-2</td></tr>
+    <tr><td><b>Liste déroulante</b> h 36, pad 12, chevron 16, texte tronqué avec ellipse + info-bulle</td><td>fond surface, bord line</td><td>fond surface-2, bord line-strong</td><td>ouverte : bord ctl, chevron retourné, menu items 32 px, coche sur l'élément choisi</td><td>transparent, texte text-dis · micro débranché : bord warn-line + « débranché »</td></tr>
+    <tr><td><b>Vumètre</b> h 10, segments 5 px + 2 px d'écart</td><td>éteint seg-off · brut seg-raw · nettoyé seg-clean · au-dessus de −3 dB : seg-hot · valeur en mono 11 à droite</td><td>—</td><td>—</td><td>opacité 45 %, valeur « — » ou « coupé »</td></tr>
+    <tr><td><b>Champ raccourci</b> h 32, min 136, touches mono 12 h 22, bord bas 2 px</td><td>fond surface, bord line</td><td>fond surface-2, bord line-strong</td><td>capture : bord pointillé ctl, fond bg, point clignotant + « Appuie sur une touche… »</td><td>transparent, « Désactivé » en text-dis</td></tr>
+  </table>
+
+
+  <h3>Badge à l'écran</h3>
+  <table>
+    <tr><th>Style</th><th>Forme</th><th>Positions</th><th>Notes</th></tr>
+    <tr><td><b>Aucun</b></td><td>—</td><td>—</td><td>Position et « afficher aussi en direct » grisées (opacité 40 %), valeurs conservées.</td></tr>
+    <tr><td><b>Étiquette</b> (défaut)</td><td>h 28, pad 8/10, r 6, icône 14 + « MICRO COUPÉ » Plex Condensed 12/700, +0,06 em</td><td>4 coins, haut centre, bas centre ; marge 16 px</td><td>Fond #E5483F, texte blanc, contour 1 px noir 50 %, opacité 94 %</td></tr>
+    <tr><td><b>Icône seule</b></td><td>28 × 28, r 6, icône barrée 16</td><td>idem</td><td>Le plus discret ; la forme barrée porte le sens</td></tr>
+    <tr><td><b>Barre</b></td><td>bande 4 px sur toute la largeur + onglet centré h 22, r 6 côté intérieur, texte 11/700</td><td>haut ou bas uniquement (les 4 coins sont grisés dans le sélecteur)</td><td>Affichée sur l'écran principal</td></tr>
+    <tr><td><b>Cadre</b></td><td>liseré 3 px autour de l'écran + icône 28 à 12 px du coin</td><td>coin de l'icône : 4 coins (haut/bas centre grisés)</td><td>Le plus visible ; transparent aux clics</td></tr>
+    <tr><td><b>Option « en direct »</b></td><td>même style, fond #B5F23D, texte #121314 « EN DIRECT », icône micro</td><td>identique</td><td>Désactivée par défaut</td></tr>
+  </table>
+  <ul style="margin-top:8px">
+    <li>Sous-vue Réglages › Badge : ligne de retour 32 px (bouton 28 × 28) ; lignes radio 44 px, bouton radio Ø 16 (bord 1,5 px line-strong ; choisi : bord ctl + disque Ø 8 ctl) ; aperçu 56 × 32.</li>
+    <li>Sélecteur de position : écran miniature 120 × 64, 6 cibles 28 × 28 (3 colonnes × 2 lignes). Cible choisie : rectangle 16 × 8 en --mute.</li>
+    <li>Ligne de navigation dans Réglages : « Badge à l'écran » + valeur courante (12 px, text-2) + chevron. Valeurs : « Étiquette · haut droite », « Barre · bas », « Désactivé »…</li>
+    <li>Fenêtre de badge : toujours au premier plan, sans focus, transparente aux clics, absente de la barre des tâches. Apparition et disparition : opacité 0 → 94 % en 120 ms.</li>
+  </ul>
+
+  <h3>Accessibilité</h3>
+  <ul>
+    <li>Chaque état = mot + forme d'icône (pleine, barrée, évidée en pointillés) + couleur.</li>
+    <li>Cibles ≥ 28 px : interrupteurs (ligne entière), coins du badge 28×28, boutons ≥ 32, curseur 28 de haut.</li>
+    <li>Focus clavier : contour 2 px <code>--ctl</code>, décalé de 2 px, rayon du composant + 2.</li>
+  </ul>
+</section>
+
+</body>
+</html>
