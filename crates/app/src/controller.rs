@@ -704,10 +704,11 @@ impl Controller {
 
     fn show_window(&mut self) {
         if let Some(ui) = self.ui.upgrade() {
-            // First appearance of the session: bottom-left corner, above the taskbar.
+            // First appearance of the session: bottom-right corner, next to the notification icon.
             if !self.placed {
                 self.placed = true;
-                crate::window_focus::place_bottom_left(ui.window(), ui.global::<Theme>().get_win_h());
+                let theme = ui.global::<Theme>();
+                crate::window_focus::place_bottom_right(ui.window(), theme.get_win_w(), theme.get_win_h());
             }
             let _ = ui.show();
             // show() does nothing on a window that is visible but behind others: bring it
