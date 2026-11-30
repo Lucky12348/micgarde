@@ -558,6 +558,7 @@ export component KeyField inherits Rectangle {
     property <bool> blink-on: mod(animation-tick(), Theme.t-blink) < Theme.t-blink / 2;
     height: Theme.key-h;
     min-width: max(Theme.key-min-w, row.min-width);
+    horizontal-stretch: 0;
     border-radius: Theme.r-3;
     border-width: root.capturing ? 0 : Theme.line-w;
     border-color: root.hovered ? Theme.line-strong : Theme.line;

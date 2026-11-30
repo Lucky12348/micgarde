@@ -17,7 +17,7 @@ fn strings(items: &[&str]) -> ModelRc<SharedString> {
 
 /// Common baseline: live mic, module active, DeepFilterNet at 24 dB.
 fn base(ui: &MainWindow) {
-    ui.set_version("v1.4.0".into());
+    ui.set_version("1.4.0".into());
     ui.set_devices(strings(&["Microphone (3- USB MICROPHONE)", "Headset for communication (Arctis 7 Chat)", "Microphone array (Realtek(R) Audio)"]));
     ui.set_device_index(0);
     ui.set_device_label("Microphone (3- USB MICROPHONE)".into());
@@ -78,9 +78,19 @@ const SCENES: &[(&str, Setup)] = &[
         ui.set_module_state(5);
         ui.set_module_detail("permission denied".into());
     }),
-    ("5-settings", |ui| ui.set_tab(1)),
+    ("5-settings", |ui| {
+        ui.set_tab(1);
+        ui.set_capturing(2);
+    }),
     ("5b-badge", |ui| ui.set_tab(2)),
-    ("5x-engine", |ui| ui.set_tab(3)),
+    ("5c-badge-none", |ui| {
+        ui.set_tab(2);
+        ui.set_badge_style(0);
+    }),
+    ("5x-engine", |ui| {
+        ui.set_tab(3);
+        ui.set_nvidia_state(2);
+    }),
 ];
 
 fn write_png(path: &Path, buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>) -> Result<(), String> {

@@ -285,6 +285,7 @@ fn run_gui(show: bool) {
     ui.on_set_theme(move |i| ui_post(UiAction::SetTheme(i.max(0) as usize)));
     ui.on_open_log(move || ui_post(UiAction::OpenLog));
     ui.on_minimize(move || ui_post(UiAction::Minimize));
+    ui.on_set_language(move |i| ui_post(UiAction::SetLanguage(i.max(0) as usize)));
     ui.window().on_close_requested(|| {
         post(Event::WindowHidden);
         CloseRequestResponse::HideWindow

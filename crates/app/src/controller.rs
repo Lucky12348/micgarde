@@ -26,7 +26,7 @@ use crate::engine::{EngineStatus, ExternalEngine};
 use crate::hook::{self, HookEvent};
 use crate::icon::{self, MicState};
 use crate::overlay::{Badge, Overlay, SystemEvent};
-use crate::settings::{key_name, log, BadgeStyle, Engine, Position, Settings, ThemeChoice};
+use crate::settings::{key_name, log, BadgeStyle, Engine, Language, Position, Settings, ThemeChoice};
 use crate::tray::{self, Tray};
 use crate::{apo_setup, autostart, beep, elevate, theme, MainWindow, Theme};
 
@@ -78,6 +78,7 @@ pub enum UiAction {
     SetTheme(usize),
     OpenLog,
     Minimize,
+    SetLanguage(usize),
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -202,7 +203,7 @@ impl Controller {
         }
         let device_model = Rc::new(VecModel::default());
         ui.set_devices(ModelRc::from(device_model.clone()));
-        ui.set_version(SharedString::from(concat!("v", env!("CARGO_PKG_VERSION"))));
+        ui.set_version(SharedString::from(env!("CARGO_PKG_VERSION")));
 
         let mut c = Controller {
             ui: ui.as_weak(),
@@ -358,6 +359,7 @@ impl Controller {
                 self.refresh();
             }
             UiAction::OpenGithub => open_url(GITHUB),
+            UiAction::SetLanguage(i) => self.update(|s| s.language = if i == 0 { Language::French } else { Language::English }),
             UiAction::OpenLog => open_url(&crate::settings::folder().join("micgarde.log").to_string_lossy()),
             UiAction::Minimize => {
                 if let Some(ui) = self.ui.upgrade() {
@@ -395,12 +397,12 @@ impl Controller {
         }
     }
 
-    /// NVIDIA engine text and availability for the settings.
-    fn nvidia_info(&self) -> (bool, bool, String) {
+    /// 0 available, 1 no NVIDIA RTX card, 2 NVIDIA package to install.
+    fn nvidia_state(&self) -> i32 {
         match afx::availability(self.nvidia_gpu) {
-            Ok(()) => (true, false, "NVIDIA Broadcast quality · on the RTX graphics card".into()),
-            Err(Unavailable::NoNvidiaGpu) => (false, false, "Requires an NVIDIA RTX card".into()),
-            Err(_) => (false, true, "NVIDIA engine to install (free)".into()),
+            Ok(()) => 0,
+            Err(Unavailable::NoNvidiaGpu) => 1,
+            Err(_) => 2,
         }
     }
 
@@ -754,25 +756,25 @@ impl Controller {
         let engine = self.settings.engine;
         ui.set_noise_on(self.settings.noise_enabled);
         ui.set_step(step);
-        let (nv_ok, nv_installable, nv_help) = self.nvidia_info();
         ui.set_engine(if engine == Engine::Nvidia { 1 } else { 0 });
-        ui.set_nvidia_available(nv_ok);
-        ui.set_nvidia_installable(nv_installable);
-        ui.set_nvidia_help(nv_help.into());
-        ui.set_engine_summary(if engine == Engine::Nvidia { "NVIDIA RTX".into() } else { "DeepFilterNet".into() });
-        let engine_status = match (&self.external, engine) {
-            (_, Engine::DeepFilter) => "On the CPU, inside the audio module.".to_string(),
-            (None, Engine::Nvidia) if self.apo_active => "Starting…".to_string(),
-            (None, Engine::Nvidia) => "Idle: starts as soon as an app uses the mic.".to_string(),
+        ui.set_nvidia_state(self.nvidia_state());
+        // 0 DeepFilterNet, 1 starting, 2 idle, 3 loading, 4 running, 5 waiting, 6 error, 7 not found
+        let status = match (&self.external, engine) {
+            (_, Engine::DeepFilter) => 0,
+            (None, Engine::Nvidia) if self.apo_active => 1,
+            (None, Engine::Nvidia) => 2,
             (Some(e), Engine::Nvidia) => match e.status() {
-                EngineStatus::Starting => "Loading on the graphics card…".into(),
-                EngineStatus::Running => "Running on the graphics card.".into(),
-                EngineStatus::Waiting => "Ready · no app is listening to the mic.".into(),
-                EngineStatus::Failed(Unavailable::Failed(why)) => format!("Error: {why}. DeepFilterNet takes over."),
-                EngineStatus::Failed(_) => "NVIDIA engine not found. DeepFilterNet takes over.".into(),
+                EngineStatus::Starting => 3,
+                EngineStatus::Running => 4,
+                EngineStatus::Waiting => 5,
+                EngineStatus::Failed(Unavailable::Failed(why)) => {
+                    ui.set_engine_error(why.into());
+                    6
+                }
+                EngineStatus::Failed(_) => 7,
             },
         };
-        ui.set_engine_status(engine_status.into());
+        ui.set_engine_status_kind(status);
         let (module, detail) = self.module_state();
         ui.set_module_state(module as i32);
         ui.set_module_detail(detail.into());
@@ -802,11 +804,6 @@ impl Controller {
         ui.set_badge_style(BadgeStyle::ALL.iter().position(|b| *b == s.badge_style).unwrap_or(1) as i32);
         ui.set_badge_position(Position::ALL.iter().position(|p| *p == s.badge_position).unwrap_or(2) as i32);
         ui.set_badge_live(s.badge_live);
-        ui.set_position_label(s.badge_position.label().into());
-        let summary = match s.badge_style {
-            BadgeStyle::None => "None".to_string(),
-            style => format!("{} · {}", style.label(), s.badge_position.short()),
-        };
-        ui.set_badge_summary(summary.into());
+        ui.set_language(if s.language == Language::French { 0 } else { 1 });
     }
 }

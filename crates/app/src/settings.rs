@@ -22,28 +22,6 @@ impl Position {
     pub fn is_top(self) -> bool {
         matches!(self, Position::TopLeft | Position::TopCenter | Position::TopRight)
     }
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Position::TopLeft => "Top left",
-            Position::TopCenter => "Top center",
-            Position::TopRight => "Top right",
-            Position::BottomLeft => "Bottom left",
-            Position::BottomCenter => "Bottom center",
-            Position::BottomRight => "Bottom right",
-        }
-    }
-
-    pub fn short(self) -> &'static str {
-        match self {
-            Position::TopLeft => "top left",
-            Position::TopCenter => "top",
-            Position::TopRight => "top right",
-            Position::BottomLeft => "bottom left",
-            Position::BottomCenter => "bottom",
-            Position::BottomRight => "bottom right",
-        }
-    }
 }
 
 /// Noise reduction engine (order = list in the Settings › Engine sub-view).
@@ -70,6 +48,24 @@ impl ThemeChoice {
     pub const ALL: [ThemeChoice; 3] = [ThemeChoice::Dark, ThemeChoice::Light, ThemeChoice::System];
 }
 
+/// UI language (order = the Appearance › Language segmented control).
+#[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
+pub enum Language {
+    French,
+    English,
+}
+
+impl Default for Language {
+    /// Windows' display language: French for fr-*, English otherwise.
+    fn default() -> Self {
+        let mut buffer = [0u16; 85];
+        // SAFETY: local buffer with its length; returns the number of characters written.
+        let len = unsafe { windows::Win32::Globalization::GetUserDefaultLocaleName(&mut buffer) };
+        let name = String::from_utf16_lossy(&buffer[..(len.max(1) as usize - 1)]);
+        if name.to_ascii_lowercase().starts_with("fr") { Language::French } else { Language::English }
+    }
+}
+
 /// "Mic muted" badge style (order = list in the Settings › Badge sub-view).
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug)]
 pub enum BadgeStyle {
@@ -82,16 +78,6 @@ pub enum BadgeStyle {
 
 impl BadgeStyle {
     pub const ALL: [BadgeStyle; 5] = [BadgeStyle::None, BadgeStyle::Label, BadgeStyle::Icon, BadgeStyle::Bar, BadgeStyle::Frame];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            BadgeStyle::None => "None",
-            BadgeStyle::Label => "Label",
-            BadgeStyle::Icon => "Icon only",
-            BadgeStyle::Bar => "Barre",
-            BadgeStyle::Frame => "Cadre",
-        }
-    }
 
     /// Brings a position back to one that is valid for this style: the bar only exists at the top
     /// or bottom (center), the frame's icon only goes in a corner.
@@ -138,6 +124,8 @@ pub struct Settings {
     pub onboarding_dismissed: bool,
     pub engine: Engine,
     pub theme: ThemeChoice,
+    /// Defaults to Windows' language on first run, then saved.
+    pub language: Language,
 }
 
 impl Default for Settings {
@@ -159,6 +147,7 @@ impl Default for Settings {
             onboarding_dismissed: false,
             engine: Engine::DeepFilter,
             theme: ThemeChoice::Dark,
+            language: Language::default(),
         }
     }
 }
@@ -182,15 +171,27 @@ impl Settings {
                     log("Settings from the old (C#) version imported");
                     Settings::from_legacy(&value)
                 } else {
-                    serde_json::from_value(value).unwrap_or_else(|e| {
+                    let badge_off = Settings::legacy_badge_off(&value);
+                    let mut settings: Settings = serde_json::from_value(value).unwrap_or_else(|e| {
                         log(&format!("Unreadable settings, using defaults: {e}"));
                         Settings::default()
-                    })
+                    });
+                    if badge_off {
+                        log("Old \"badge off\" setting migrated to the None style");
+                        settings.badge_style = BadgeStyle::None;
+                    }
+                    settings
                 };
                 (settings, false)
             }
             Err(_) => (Settings::default(), true),
         }
+    }
+
+    /// Older versions stored the badge as an on / off flag: off becomes the None style.
+    fn legacy_badge_off(v: &serde_json::Value) -> bool {
+        v.get("badge_style").is_none()
+            && ["badge", "badge_enabled", "show_badge", "overlay"].iter().any(|k| v.get(*k).and_then(|x| x.as_bool()) == Some(false))
     }
 
     /// Imports the C# prototype's settings (same key and modifier codes,
