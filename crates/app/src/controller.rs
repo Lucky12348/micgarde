@@ -76,6 +76,8 @@ pub enum UiAction {
     SetEngine(usize),
     DownloadNvidia,
     SetTheme(usize),
+    OpenLog,
+    Minimize,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -138,14 +140,6 @@ fn step_to_ratio(step: i32) -> f32 {
 
 fn ratio_to_step(ratio: f32) -> i32 {
     (((ratio - 0.1) / 0.09).round() as i32).clamp(0, 10)
-}
-
-fn step_label(step: i32, engine: Engine) -> String {
-    match (step >= 10, engine) {
-        (true, _) => "Max".into(),
-        (false, Engine::DeepFilter) => format!("{:.0} dB", step_to_db(step)),
-        (false, Engine::Nvidia) => format!("{:.0} %", step_to_ratio(step) * 100.0),
-    }
 }
 
 fn open_url(url: &str) {
@@ -364,6 +358,12 @@ impl Controller {
                 self.refresh();
             }
             UiAction::OpenGithub => open_url(GITHUB),
+            UiAction::OpenLog => open_url(&crate::settings::folder().join("micgarde.log").to_string_lossy()),
+            UiAction::Minimize => {
+                if let Some(ui) = self.ui.upgrade() {
+                    ui.window().set_minimized(true);
+                }
+            }
             UiAction::DownloadNvidia => open_url(NVIDIA_DOWNLOAD),
             UiAction::SetEngine(i) => {
                 self.settings.engine = if i == 1 { Engine::Nvidia } else { Engine::DeepFilter };
@@ -590,19 +590,19 @@ impl Controller {
             return (Module::Installing, String::new());
         }
         if let Some(e) = &self.module_error {
-            return (Module::Error, format!("Installation failed: {e}"));
+            return (Module::Error, e.clone());
         }
         let installed = apo_setup::read_installed_endpoint();
         let current = self.settings.device_id.as_deref().and_then(|id| apo_setup::endpoint_key(id).ok());
         match (installed, current) {
-            (None, _) => (Module::Absent, "Not installed on this PC.".into()),
+            (None, _) => (Module::Absent, String::new()),
             (Some(i), Some(c)) if i == c && apo_setup::read_installed_protocol() < micgarde_shared::PROTOCOL => {
-                (Module::Outdated, "A new version of the module is available.".into())
+                (Module::Outdated, String::new())
             }
             (Some(i), Some(c)) if i == c => (if self.apo_active { Module::Active } else { Module::Ready }, String::new()),
             (Some(i), _) => {
-                let name = self.devices.iter().find(|d| d.id.ends_with(&i)).map_or("another mic".to_string(), |d| format!("“{}”", d.name));
-                (Module::OtherMic, format!("Installed on {name}, not on this mic."))
+                let name = self.devices.iter().find(|d| d.id.ends_with(&i)).map_or_else(|| i.clone(), |d| d.name.clone());
+                (Module::OtherMic, name)
             }
         }
     }
@@ -649,17 +649,20 @@ impl Controller {
         match (muted, clean) {
             (Some(true), _) => {
                 ui.set_clean_level(0.0);
-                ui.set_clean_db("muted".into());
+                ui.set_clean_db("".into());
+                ui.set_clean_muted(true);
                 ui.set_clean_off(true);
             }
             (Some(false), Some(o)) => {
                 ui.set_clean_level(meter_level(o));
                 ui.set_clean_db(meter_db(o).into());
+                ui.set_clean_muted(false);
                 ui.set_clean_off(false);
             }
             _ => {
                 ui.set_clean_level(0.0);
                 ui.set_clean_db("—".into());
+                ui.set_clean_muted(false);
                 ui.set_clean_off(true);
             }
         }
@@ -731,6 +734,7 @@ impl Controller {
         let index = self.devices.iter().position(|d| Some(&d.id) == self.settings.device_id.as_ref()).map_or(-1, |i| i as i32);
         ui.set_device_index(index);
         ui.set_device_label(name.into());
+        ui.set_device_unplugged(state == MicState::Missing && self.settings.device_id.is_some());
         let keys = |vk: u32, text: String| -> ModelRc<SharedString> {
             let parts: Vec<SharedString> = if vk == 0 { Vec::new() } else { text.split('+').map(SharedString::from).collect() };
             ModelRc::new(VecModel::from(parts))
@@ -750,15 +754,6 @@ impl Controller {
         let engine = self.settings.engine;
         ui.set_noise_on(self.settings.noise_enabled);
         ui.set_step(step);
-        ui.set_step_label(step_label(step, engine).into());
-        let ticks: Vec<SharedString> = match engine {
-            Engine::DeepFilter => ["6", "18", "30", "42", "54", "Max"],
-            Engine::Nvidia => ["10 %", "28 %", "46 %", "64 %", "82 %", "Max"],
-        }
-        .iter()
-        .map(|t| SharedString::from(*t))
-        .collect();
-        ui.set_ticks(ModelRc::new(VecModel::from(ticks)));
         let (nv_ok, nv_installable, nv_help) = self.nvidia_info();
         ui.set_engine(if engine == Engine::Nvidia { 1 } else { 0 });
         ui.set_nvidia_available(nv_ok);
@@ -781,19 +776,23 @@ impl Controller {
         let (module, detail) = self.module_state();
         ui.set_module_state(module as i32);
         ui.set_module_detail(detail.into());
+        // tech line: 0 off, 1 ready, 2 active DeepFilterNet, 3 active NVIDIA, 4 unsupported rate, 5 no mic
         let tech = match (module, &self.control) {
-            _ if !self.settings.noise_enabled => "Off".to_string(),
+            _ if !self.settings.noise_enabled => 0,
+            _ if state == MicState::Missing => 5,
             (Module::Active, Some(view)) => {
                 let c = view.get();
+                ui.set_tech_cpu((c.load() * 100.0).round().max(1.0) as i32);
+                ui.set_tech_rate((c.sample_rate.load(Relaxed) / 1000) as i32);
                 match (c.sample_rate.load(Relaxed), c.active_engine.load(Relaxed)) {
-                    (48_000, micgarde_shared::ENGINE_EXTERNAL) => "Active · NVIDIA RTX · 48 kHz".to_string(),
-                    (48_000, _) => format!("Active · DeepFilterNet · {:.0} % CPU · 48 kHz", (c.load() * 100.0).max(1.0)),
-                    (rate, _) => format!("{} kHz: not processed (48 kHz required)", rate / 1000),
+                    (48_000, micgarde_shared::ENGINE_EXTERNAL) => 3,
+                    (48_000, _) => 2,
+                    _ => 4,
                 }
             }
-            _ => "Ready · no app is listening to the mic".to_string(),
+            _ => 1,
         };
-        ui.set_tech(tech.into());
+        ui.set_tech_kind(tech);
         ui.set_onboarding_dismissed(self.settings.onboarding_dismissed);
 
         let s = &self.settings;

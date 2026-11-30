@@ -1,0 +1,692 @@
+// v1 Settings screens, kept only until the v2 Settings tab replaces them.
+// Règle : la couleur ne sert qu'à l'état du micro (vert = en direct, rouge = coupé,
+// ambre = introuvable). Tous les contrôles sont ivoire sur graphite. Aucune ombre.
+// Grille de 4 px, IBM Plex Sans / Sans Condensed / Mono intégrées.
+
+import { Theme } from "theme.slint";
+
+// Bridge from the v1 token names to the v2 Theme global (replaced by the v2 screens).
+global T {
+    out property <color> bg: Theme.bg;
+    out property <color> surface: Theme.surface;
+    out property <color> surface-2: Theme.surface-2;
+    out property <color> surface-3: Theme.surface-3;
+    out property <color> line: Theme.line;
+    out property <color> line-strong: Theme.line-strong;
+    out property <color> text: Theme.text;
+    out property <color> text-2: Theme.text-2;
+    out property <color> text-3: Theme.text-3;
+    out property <color> text-dis: Theme.text-dis;
+    out property <color> ctl: Theme.ctl;
+    out property <color> ctl-hover: Theme.ctl-hover;
+    out property <color> ctl-press: Theme.ctl-press;
+    out property <color> on-ctl: Theme.on-ctl;
+    out property <color> live: Theme.live;
+    out property <color> live-tint: Theme.surface;
+    out property <color> live-line: Theme.line-strong;
+    out property <color> live-hover: Theme.surface-2;
+    out property <color> mute: Theme.mute;
+    out property <color> mute-ink: Theme.mute-ink;
+    out property <color> mute-hover: Theme.mute;
+    out property <color> mute-press: Theme.mute-press;
+    out property <color> warn: Theme.warn;
+    out property <color> warn-tint: Theme.surface;
+    out property <color> warn-line: Theme.warn;
+    out property <color> seg-off: Theme.seg-off;
+    out property <color> seg-raw: Theme.seg-raw;
+    out property <color> seg-clean: Theme.seg-clean;
+    out property <color> seg-hot: Theme.seg-hot;
+    out property <string> ui: Theme.font-ui;
+    out property <string> cond: Theme.font-title;
+    out property <string> mono: Theme.font-mono;
+}
+
+// ------------------------------------------------------------------ icônes (repère 24 / 16)
+
+// Micro de la maquette ; `kind` 0 plein, 1 barré, 2 évidé (introuvable).
+
+component Glyph inherits Path {
+    in property <color> color;
+    in property <length> size: 16px;
+    width: size;
+    height: size;
+    viewbox-width: 16;
+    viewbox-height: 16;
+    stroke: color;
+    stroke-width: root.size * 1.6 / 16;
+}
+
+component Chevron inherits Glyph {
+    in property <int> dir; // 0 bas, 1 droite, 2 gauche
+    commands: dir == 1 ? "M 6 4 L 10 8 L 6 12" : dir == 2 ? "M 10 4 L 6 8 L 10 12" : "M 4 6 L 8 10 L 12 6";
+}
+
+component Check inherits Glyph {
+    commands: "M 3.5 8.5 L 6.5 11.5 L 12.5 4.5";
+    stroke-width: root.size * 1.8 / 16;
+}
+
+component Warn inherits Glyph {
+    commands: "M 8 2.2 L 14.2 13.5 L 1.8 13.5 Z M 8 6.5 L 8 9.7 M 8 11.2 L 8 11.9";
+    stroke-width: root.size * 1.5 / 16;
+}
+
+component Shield inherits Path {
+    in property <color> color;
+    width: 16px;
+    height: 16px;
+    viewbox-width: 16;
+    viewbox-height: 16;
+    commands: "M 8 1.5 L 13.5 3.5 L 13.5 7.5 C 13.5 10.9 11.2 13.4 8 14.5 C 4.8 13.4 2.5 10.9 2.5 7.5 L 2.5 3.5 Z";
+    fill: color;
+}
+
+// ------------------------------------------------------------------ composants
+
+component Small inherits Text {
+    font-size: 12px;
+    color: T.text-2;
+    vertical-alignment: center;
+}
+
+component Mono inherits Text {
+    font-family: T.mono;
+    font-size: 11px;
+    color: T.text-3;
+    vertical-alignment: center;
+}
+
+component SectionTitle inherits Text {
+    font-family: T.cond;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.96px;
+    color: T.text-2;
+    height: 16px;
+}
+
+// Interrupteur 40×22 (toute la ligne qui le contient est cliquable côté appelant).
+component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <bool> hover;
+    width: 40px;
+    height: 22px;
+    border-radius: 11px;
+    opacity: enabled ? 1 : 0.4;
+    background: on ? (hover ? T.ctl-hover : T.ctl) : T.surface-3;
+    border-width: 1px;
+    border-color: on ? T.ctl : hover ? T.text-2 : T.line-strong;
+    Rectangle {
+        width: 14px;
+        height: 14px;
+        y: 3px;
+        x: root.on ? 21px : 3px;
+        border-radius: 7px;
+        background: root.on ? T.on-ctl : T.text-2;
+        animate x { duration: 140ms; }
+    }
+    animate background { duration: 120ms; }
+}
+
+// Ligne de réglage : libellé (+ aide) à gauche, interrupteur à droite, entièrement cliquable.
+component SwitchRow inherits Rectangle {
+    in property <string> label;
+    in property <string> help;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <bool> last;
+    callback toggled(bool);
+    min-height: help == "" ? 40px : 48px;
+    HorizontalLayout {
+        alignment: space-between;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            Text { text: root.label; color: root.enabled ? T.text : T.text-dis; }
+            if root.help != "": Small { text: root.help; color: T.text-3; }
+        }
+        Switch { on: root.on; enabled: root.enabled; hover: area.has-hover; y: (parent.height - self.height) / 2; }
+    }
+    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: T.line; }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+// Bouton : 0 principal (ivoire), 1 secondaire (contour), 2 fantôme.
+component Button inherits Rectangle {
+    in property <string> text;
+    in property <int> kind;
+    in property <bool> large;
+    in property <bool> shield;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: large ? 36px : 32px;
+    border-radius: 6px;
+    border-width: kind == 1 ? 1px : 0px;
+    border-color: enabled ? T.line-strong : T.line;
+    background: !enabled ? (kind == 0 ? T.surface-3 : transparent)
+        : kind == 0 ? (area.pressed ? T.ctl-press : area.has-hover ? T.ctl-hover : T.ctl)
+        : area.pressed ? T.surface-3 : area.has-hover ? T.surface-2 : transparent;
+    property <color> ink: !enabled ? T.text-dis : kind == 0 ? T.on-ctl : kind == 2 && !area.has-hover ? T.text-2 : T.text;
+    HorizontalLayout {
+        padding-left: root.large ? 16px : 12px;
+        padding-right: root.large ? 16px : 12px;
+        spacing: 8px;
+        alignment: center;
+        if root.shield: Shield { color: root.ink; y: (parent.height - self.height) / 2; }
+        Text {
+            text: root.text;
+            font-weight: 600;
+            color: root.ink;
+            vertical-alignment: center;
+        }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    animate background { duration: 120ms; }
+}
+
+// Vumètre à segments (5 px + 2 px d'écart), niveau 0…1 sur -60…0 dB.
+
+// Touche de clavier dessinée (CTRL, F2…).
+component KeyCap inherits Rectangle {
+    in property <string> text;
+    height: 22px;
+    border-radius: 4px;
+    background: T.surface-2;
+    border-width: 1px;
+    border-color: T.line-strong;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text { text: root.text; font-family: T.mono; font-size: 12px; font-weight: 500; color: T.text; vertical-alignment: center; }
+    }
+    // bord bas épaissi (2 px)
+    Rectangle { y: parent.height - 2px; height: 2px; x: 1px; width: parent.width - 2px; background: T.line-strong; border-radius: 1px; }
+}
+
+// Champ de raccourci : touches, capture en cours ou « Désactivé ».
+component KeyField inherits Rectangle {
+    in property <[string]> keys;
+    in property <bool> capturing;
+    callback clicked;
+    height: 32px;
+    min-width: 136px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: capturing ? T.ctl : area.has-hover ? T.line-strong : T.line;
+    background: capturing ? T.bg : area.has-hover ? T.surface-2 : (keys.length == 0 ? transparent : T.surface);
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        alignment: start;
+        if root.capturing: Rectangle {
+            width: 6px;
+            height: 6px;
+            y: (parent.height - self.height) / 2;
+            border-radius: 3px;
+            background: T.ctl;
+            opacity: mod(animation-tick() / 1ms, 1000) < 500 ? 1 : 0;
+        }
+        if root.capturing: Text { text: "Appuie sur une touche…"; font-size: 12px; color: T.text; vertical-alignment: center; }
+        if !root.capturing && root.keys.length == 0: Text { text: "Désactivé"; font-size: 12px; color: T.text-dis; vertical-alignment: center; }
+        if !root.capturing: HorizontalLayout {
+            spacing: 4px;
+            for k[i] in root.keys: HorizontalLayout {
+                spacing: 4px;
+                if i > 0: Mono { text: "+"; }
+                KeyCap { text: k; y: (parent.height - self.height) / 2; }
+            }
+        }
+    }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Ligne de réglage générique : libellé à gauche, contenu à droite.
+component Row inherits Rectangle {
+    in property <bool> last;
+    min-height: 40px;
+    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: T.line; }
+    @children
+}
+
+
+export component LegacySettings inherits VerticalLayout {
+    in-out property <int> tab;
+    in property <[string]> toggle-keys;
+    in property <[string]> ptt-keys;
+    in property <int> capturing;
+    in property <string> device-label;
+    in property <int> module-state;
+    in property <bool> beeps;
+    in property <bool> start-muted;
+    in property <bool> autostart;
+    in property <int> badge-style;
+    in property <int> badge-position;
+    in property <bool> badge-live;
+    in property <string> badge-summary;
+    in property <string> position-label;
+    in property <string> version;
+    in property <int> engine;
+    in property <bool> nvidia-available;
+    in property <bool> nvidia-installable;
+    in property <string> nvidia-help;
+    in property <string> engine-summary;
+    in property <string> engine-status;
+    callback capture-toggle();
+    callback capture-ptt();
+    callback install-module();
+    callback uninstall-module();
+    callback set-beeps(bool);
+    callback set-start-muted(bool);
+    callback set-autostart(bool);
+    callback set-badge-style(int);
+    callback set-badge-position(int);
+    callback set-badge-live(bool);
+    callback open-github();
+    callback set-engine(int);
+    callback download-nvidia();
+    property <bool> module-installed: module-state == 2 || module-state == 3;
+
+        if root.tab == 1: VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 16px;
+            vertical-stretch: 1;
+
+            SectionTitle { text: "RACCOURCIS"; }
+            Rectangle { height: 4px; }
+            Row {
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Couper / réactiver"; vertical-alignment: center; }
+                    KeyField {
+                        keys: root.toggle-keys;
+                        capturing: root.capturing == 1;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.capture-toggle(); }
+                    }
+                }
+            }
+            Row {
+                last: true;
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Push-to-talk"; vertical-alignment: center; }
+                    KeyField {
+                        keys: root.ptt-keys;
+                        capturing: root.capturing == 2;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.capture-ptt(); }
+                    }
+                }
+            }
+            Small { text: "Échap : annuler · Retour arrière : désactiver"; color: T.text-3; height: 18px; }
+
+            Rectangle { height: 10px; }
+            SectionTitle { text: "OPTIONS"; }
+            Rectangle { height: 4px; }
+            SwitchRow { label: "Bip à chaque changement"; on: root.beeps; toggled(v) => { root.set-beeps(v); } }
+            Row {
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Badge à l'écran"; vertical-alignment: center; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Small { text: root.badge-summary; }
+                        Chevron { dir: 1; color: T.text-2; y: (parent.height - self.height) / 2; }
+                    }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.tab = 2; } }
+            }
+            SwitchRow { label: "Démarrer micro coupé"; on: root.start-muted; toggled(v) => { root.set-start-muted(v); } }
+            SwitchRow { label: "Lancer avec Windows"; on: root.autostart; last: true; toggled(v) => { root.set-autostart(v); } }
+
+            Rectangle { height: 10px; }
+            SectionTitle { text: "SYSTÈME"; }
+            Rectangle { height: 4px; }
+            Row {
+                HorizontalLayout {
+                    alignment: space-between;
+                    Text { text: "Moteur de réduction de bruit"; vertical-alignment: center; }
+                    HorizontalLayout {
+                        spacing: 6px;
+                        Small { text: root.engine-summary; }
+                        Chevron { dir: 1; color: T.text-2; y: (parent.height - self.height) / 2; }
+                    }
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { root.tab = 3; } }
+            }
+            Row {
+                last: true;
+                min-height: 48px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: "Module audio Windows"; }
+                        Small { text: root.module-installed ? "Sur " + root.device-label : root.module-state == 4 ? "Sur un autre micro" : root.module-state == 6 ? "Mise à jour disponible" : "Réduction de bruit non installée"; color: T.text-3; overflow: elide; }
+                    }
+                    if root.module-installed: Rectangle {
+                        height: 24px;
+                        y: (parent.height - self.height) / 2;
+                        width: pill-row.preferred-width + 16px;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: T.line-strong;
+                        pill-row := HorizontalLayout {
+                            padding-left: 8px;
+                            spacing: 6px;
+                            Check { size: 14px; color: T.live; y: (parent.height - self.height) / 2; }
+                            Small { text: root.module-state == 3 ? "Actif" : "Prêt"; color: T.text; }
+                        }
+                    }
+                    if root.module-installed: Button { text: "Retirer"; kind: 2; y: (parent.height - self.height) / 2; clicked => { root.uninstall-module(); } }
+                    if !root.module-installed: Button {
+                        text: root.module-state == 1 ? "…" : root.module-state == 4 ? "Déplacer" : root.module-state == 6 ? "Mettre à jour" : "Installer";
+                        kind: 1;
+                        shield: true;
+                        enabled: root.module-state != 1;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.install-module(); }
+                    }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        // ================================================================ Réglages › Badge
+        if root.tab == 2: VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 16px;
+            vertical-stretch: 1;
+
+            HorizontalLayout {
+                height: 32px;
+                spacing: 8px;
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    y: 2px;
+                    border-radius: 6px;
+                    background: back.has-hover ? T.surface-2 : transparent;
+                    Chevron { dir: 2; color: T.text-2; }
+                    back := TouchArea { mouse-cursor: pointer; clicked => { root.tab = 1; } }
+                }
+                Text { text: "Badge à l'écran"; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+            }
+            Rectangle { height: 12px; }
+            SectionTitle { text: "STYLE"; }
+            Rectangle { height: 4px; }
+            for s[i] in [
+                { name: "Aucun", help: "Rien ne s'affiche à l'écran" },
+                { name: "Étiquette", help: "Icône + « MICRO COUPÉ »" },
+                { name: "Icône seule", help: "Le plus discret" },
+                { name: "Barre", help: "Bande en haut ou en bas de l'écran" },
+                { name: "Cadre", help: "Liseré autour de l'écran, le plus visible" },
+            ]: Rectangle {
+                height: 44px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 8px;
+                        border-width: 1.5px;
+                        border-color: i == root.badge-style ? T.ctl : T.line-strong;
+                        if i == root.badge-style: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: T.ctl; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: s.name; font-weight: i == root.badge-style ? 600 : 400; }
+                        Small { text: s.help; color: T.text-3; }
+                    }
+                    // aperçu 56 × 32
+                    Rectangle {
+                        width: 56px;
+                        height: 32px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 4px;
+                        border-width: 1px;
+                        border-color: T.line-strong;
+                        background: T.surface;
+                        clip: true;
+                        if i == 0: Mono { text: "—"; horizontal-alignment: center; }
+                        if i == 1: Rectangle { x: parent.width - 26px; y: 4px; width: 22px; height: 8px; border-radius: 2px; background: T.mute; }
+                        if i == 2: Rectangle { x: parent.width - 12px; y: 4px; width: 8px; height: 8px; border-radius: 2px; background: T.mute; }
+                        if i == 3: Rectangle { height: 2px; background: T.mute; y: 0; }
+                        if i == 3: Rectangle { x: (parent.width - 16px) / 2; width: 16px; height: 5px; border-radius: 1px; background: T.mute; y: 0; }
+                        if i == 4: Rectangle { border-width: 2px; border-color: T.mute; border-radius: 4px; }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: T.line; }
+                TouchArea { mouse-cursor: pointer; clicked => { root.set-badge-style(i); } }
+            }
+
+            VerticalLayout {
+                opacity: root.badge-style == 0 ? 0.4 : 1;
+                Rectangle { height: 16px; }
+                SectionTitle { text: "POSITION"; }
+                Rectangle { height: 4px; }
+                Rectangle {
+                    height: 72px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text { text: root.badge-style == 0 ? "Aucun badge" : root.position-label; }
+                            Small {
+                                text: root.badge-style == 3 ? "En haut ou en bas" : root.badge-style == 4 ? "Icône dans un des 4 coins" : "4 coins, haut ou bas au centre";
+                                color: T.text-3;
+                            }
+                        }
+                        // écran miniature 120 × 64, 6 cibles
+                        Rectangle {
+                            width: 120px;
+                            height: 64px;
+                            y: (parent.height - self.height) / 2;
+                            border-radius: 6px;
+                            border-width: 1px;
+                            border-color: T.line-strong;
+                            background: T.bg;
+                            for p in 6: Rectangle {
+                                // la barre n'existe qu'au centre, l'icône du cadre seulement dans un coin
+                                property <bool> allowed: root.badge-style != 0
+                                    && !(root.badge-style == 3 && mod(p, 3) != 1)
+                                    && !(root.badge-style == 4 && mod(p, 3) == 1);
+                                property <bool> selected: p == root.badge-position;
+                                x: mod(p, 3) == 0 ? 1px : mod(p, 3) == 1 ? (parent.width - 28px) / 2 : parent.width - 29px;
+                                y: p < 3 ? 1px : parent.height - 29px;
+                                width: 28px;
+                                height: 28px;
+                                opacity: self.allowed ? 1 : 0.35;
+                                Rectangle {
+                                    width: parent.selected ? 16px : 12px;
+                                    height: parent.selected ? 8px : 6px;
+                                    border-radius: 2px;
+                                    border-width: 1px;
+                                    border-color: parent.selected ? T.mute : T.line-strong;
+                                    background: parent.selected ? T.mute : spot.has-hover ? T.surface-3 : transparent;
+                                }
+                                spot := TouchArea {
+                                    enabled: parent.allowed;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.set-badge-position(p); }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { y: parent.height - 1px; height: 1px; background: T.line; }
+                }
+                SwitchRow {
+                    label: "Afficher aussi en direct";
+                    help: "Badge vert quand le micro est ouvert";
+                    on: root.badge-live;
+                    enabled: root.badge-style != 0;
+                    last: true;
+                    toggled(v) => { root.set-badge-live(v); }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        // ================================================================ Réglages › Moteur
+        if root.tab == 3: VerticalLayout {
+            padding-left: 20px;
+            padding-right: 20px;
+            padding-top: 16px;
+            vertical-stretch: 1;
+
+            HorizontalLayout {
+                height: 32px;
+                spacing: 8px;
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    y: 2px;
+                    border-radius: 6px;
+                    background: back-engine.has-hover ? T.surface-2 : transparent;
+                    Chevron { dir: 2; color: T.text-2; }
+                    back-engine := TouchArea { mouse-cursor: pointer; clicked => { root.tab = 1; } }
+                }
+                Text { text: "Moteur de réduction de bruit"; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+            }
+            Rectangle { height: 12px; }
+            SectionTitle { text: "MOTEUR"; }
+            Rectangle { height: 4px; }
+            for e[i] in [
+                { name: "DeepFilterNet", help: "Sur le processeur · fonctionne sur tous les PC" },
+                { name: "NVIDIA RTX", help: "" },
+            ]: Rectangle {
+                property <bool> usable: i == 0 || root.nvidia-available;
+                height: 52px;
+                opacity: self.usable ? 1 : 0.55;
+                HorizontalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        width: 16px;
+                        height: 16px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 8px;
+                        border-width: 1.5px;
+                        border-color: i == root.engine ? T.ctl : T.line-strong;
+                        if i == root.engine: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: T.ctl; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: e.name; font-weight: i == root.engine ? 600 : 400; }
+                        Small { text: i == 0 ? e.help : root.nvidia-help; color: T.text-3; }
+                    }
+                }
+                Rectangle { y: parent.height - 1px; height: 1px; background: T.line; }
+                TouchArea {
+                    enabled: parent.usable;
+                    mouse-cursor: parent.usable ? pointer : default;
+                    clicked => { root.set-engine(i); }
+                }
+            }
+            Rectangle { height: 16px; }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: 3px;
+                    background: root.engine-status.character-count > 0 && root.module-state == 3 ? T.live : transparent;
+                    border-width: root.module-state == 3 ? 0px : 1px;
+                    border-color: T.text-3;
+                }
+                Mono { text: root.engine-status; wrap: word-wrap; horizontal-stretch: 1; }
+            }
+            if root.nvidia-installable: VerticalLayout {
+                padding-top: 16px;
+                vertical-stretch: 0;
+                Rectangle {
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: T.line-strong;
+                    background: T.surface;
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 6px;
+                        alignment: start;
+                        Text { text: "Installer le moteur NVIDIA"; font-size: 15px; font-weight: 600; }
+                        Text {
+                            text: "Télécharge « Audio Effects » pour ta série RTX (20, 30, 40 ou 50) sur la page NVIDIA, installe-le, puis relance MicGarde.";
+                            color: T.text-2;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: 4px; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { text: "Ouvrir la page NVIDIA"; kind: 1; clicked => { root.download-nvidia(); } }
+                        }
+                    }
+                }
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+
+        // ---------------- pied (32 px), absent des sous-vues
+        if root.tab < 2: Rectangle {
+            height: 32px;
+            Rectangle { height: 1px; y: 0; background: T.line; }
+            HorizontalLayout {
+                padding-left: 20px;
+                padding-right: 20px;
+                alignment: space-between;
+                if root.tab == 0: HorizontalLayout {
+                    spacing: 6px;
+                    if root.module-installed: Check { size: 14px; color: T.text-3; y: (parent.height - self.height) / 2; }
+                    if root.module-state >= 4: Warn { size: 14px; color: root.module-state == 5 ? T.mute-ink : T.warn; y: (parent.height - self.height) / 2; }
+                    Text {
+                        text: root.module-installed ? "Module audio installé"
+                            : root.module-state == 1 ? "Installation…"
+                            : root.module-state == 4 ? "Module sur un autre micro"
+                            : root.module-state == 5 ? "Module : erreur"
+                            : root.module-state == 6 ? "Module à mettre à jour"
+                            : "Réduction de bruit non installée";
+                        font-size: 11px;
+                        color: T.text-3;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.tab == 0: Text { text: root.version; font-size: 11px; color: T.text-3; vertical-alignment: center; }
+                if root.tab == 1: HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "MicGarde " + root.version + " ·"; font-size: 11px; color: T.text-3; vertical-alignment: center; }
+                    Text {
+                        text: "GitHub ↗";
+                        font-size: 11px;
+                        color: gh.has-hover ? T.text : T.text-2;
+                        vertical-alignment: center;
+                        gh := TouchArea { mouse-cursor: pointer; clicked => { root.open-github(); } }
+                    }
+                }
+                if root.tab == 1: Rectangle {
+                    height: 18px;
+                    y: (parent.height - self.height) / 2;
+                    width: slint-text.preferred-width + 12px;
+                    border-radius: 3px;
+                    border-width: 1px;
+                    border-color: T.line-strong;
+                    slint-text := Mono { text: "Made with Slint"; color: T.text-2; }
+                }
+            }
+        }
+}

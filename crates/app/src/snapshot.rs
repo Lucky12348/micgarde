@@ -30,9 +30,10 @@ fn base(ui: &MainWindow) {
     ui.set_clean_db("−18 dB".into());
     ui.set_noise_on(true);
     ui.set_step(3);
-    ui.set_step_label("24 dB".into());
     ui.set_module_state(3);
-    ui.set_tech("Active · 2 % CPU · 48 kHz".into());
+    ui.set_tech_kind(2);
+    ui.set_tech_cpu(2);
+    ui.set_tech_rate(48);
     ui.set_beeps(true);
     ui.set_autostart(true);
     ui.set_badge_style(1);
@@ -45,7 +46,7 @@ const SCENES: &[(&str, Setup)] = &[
         ui.set_mic_state(1);
         ui.set_clean_off(true);
         ui.set_clean_level(0.0);
-        ui.set_clean_db("muted".into());
+        ui.set_clean_muted(true);
     }),
     ("3-onboarding", |ui| {
         ui.set_module_state(0);
@@ -61,6 +62,21 @@ const SCENES: &[(&str, Setup)] = &[
         ui.set_clean_level(0.0);
         ui.set_raw_db("—".into());
         ui.set_clean_db("—".into());
+        ui.set_device_unplugged(true);
+        ui.set_tech_kind(5);
+    }),
+    ("6b-installing", |ui| ui.set_module_state(1)),
+    ("6c-ready", |ui| {
+        ui.set_module_state(2);
+        ui.set_tech_kind(1);
+    }),
+    ("6e-other-mic", |ui| {
+        ui.set_module_state(4);
+        ui.set_module_detail("Headset (Arctis 7 Chat)".into());
+    }),
+    ("6f-error", |ui| {
+        ui.set_module_state(5);
+        ui.set_module_detail("permission denied".into());
     }),
     ("5-settings", |ui| ui.set_tab(1)),
     ("5b-badge", |ui| ui.set_tab(2)),
