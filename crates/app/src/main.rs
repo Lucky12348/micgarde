@@ -18,6 +18,7 @@ mod icon;
 mod overlay;
 mod settings;
 mod tray;
+mod window_focus;
 
 use std::path::Path;
 use std::sync::atomic::Ordering::Relaxed;
@@ -223,6 +224,27 @@ fn app_icon() -> Image {
     Image::from_rgba8(SharedPixelBuffer::<Rgba8Pixel>::clone_from_slice(&rgba, 64, 64))
 }
 
+/// Windows n'appelle pas le hook clavier global tant que notre fenêtre a le focus : on lui
+/// transmet donc les touches reçues par la fenêtre (raccourcis et capture).
+fn forward_window_keys(window: &slint::Window) {
+    use slint::winit_030::winit::event::{ElementState, WindowEvent};
+    use slint::winit_030::winit::platform::scancode::PhysicalKeyExtScancode;
+    use slint::winit_030::{EventResult, WinitWindowAccessor};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{MapVirtualKeyW, MAPVK_VSC_TO_VK_EX};
+
+    window.on_winit_window_event(|_, event| {
+        let WindowEvent::KeyboardInput { event, is_synthetic: false, .. } = event else { return EventResult::Propagate };
+        let Some(scancode) = event.physical_key.to_scancode() else { return EventResult::Propagate };
+        // SAFETY: simple conversion de code clavier, sans effet de bord.
+        let vk = unsafe { MapVirtualKeyW(scancode, MAPVK_VSC_TO_VK_EX) };
+        if vk != 0 && hook::handle_key(vk, event.state == ElementState::Pressed) {
+            EventResult::PreventDefault
+        } else {
+            EventResult::Propagate
+        }
+    });
+}
+
 fn run_gui(show: bool) {
     if !claim_single_instance() {
         return;
@@ -236,6 +258,7 @@ fn run_gui(show: bool) {
         Err(e) => return settings::log(&format!("Interface impossible : {e}")),
     };
     ui.set_app_icon(app_icon());
+    forward_window_keys(ui.window());
     let ui_post = |action: UiAction| post(Event::Ui(action));
     ui.on_toggle_mute(move || ui_post(UiAction::ToggleMute));
     ui.on_select_device(move |i| ui_post(UiAction::SelectDevice(i.max(0) as usize)));
@@ -266,7 +289,7 @@ fn run_gui(show: bool) {
         Err(e) => return settings::log(&format!("Core Audio indisponible : {}", e.message())),
     };
     let overlay = overlay::Overlay::new(|e| post(Event::System(e)));
-    let tray = tray::Tray::new(|| post(Event::ShowWindow), |id| post(Event::Menu(id.to_string())))
+    let tray = tray::Tray::new(|| post(Event::TrayClick), |id| post(Event::Menu(id.to_string())))
         .map_err(|e| settings::log(&format!("Icône de notification impossible : {e}")))
         .ok();
     if !hook::start(|e| post(Event::Hook(e))) {

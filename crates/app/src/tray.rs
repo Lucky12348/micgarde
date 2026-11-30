@@ -23,9 +23,9 @@ fn make_icon(state: MicState) -> Icon {
 }
 
 impl Tray {
-    /// `on_open` : clic gauche ; `on_menu` : identifiant de l'entrée choisie. Appelés depuis
+    /// `on_click` : clic gauche (bascule le micro) ; `on_menu` : entrée choisie. Appelés depuis
     /// n'importe quel thread : ils doivent seulement poster vers le thread UI.
-    pub fn new(on_open: fn(), on_menu: fn(&str)) -> Result<Tray, String> {
+    pub fn new(on_click: fn(), on_menu: fn(&str)) -> Result<Tray, String> {
         let open = MenuItem::with_id(MENU_OPEN, "Ouvrir MicGarde", true, None);
         let toggle = MenuItem::with_id(MENU_TOGGLE, "Couper le micro", true, None);
         let noise = CheckMenuItem::with_id(MENU_NOISE, "Réduction de bruit", true, true, None);
@@ -36,7 +36,7 @@ impl Tray {
 
         TrayIconEvent::set_event_handler(Some(move |event: TrayIconEvent| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                on_open();
+                on_click(); // un double-clic envoie deux clics simples : pas d'action dédiée
             }
         }));
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| on_menu(event.id.0.as_str()))));

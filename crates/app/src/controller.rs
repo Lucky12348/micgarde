@@ -43,6 +43,8 @@ pub enum Event {
     Audio(AudioEvent),
     System(SystemEvent),
     Menu(String),
+    /// Clic gauche sur l'icône de notification : même effet que le raccourci.
+    TrayClick,
     ShowWindow,
     WindowHidden,
     Tick,
@@ -275,6 +277,12 @@ impl Controller {
                 }
                 _ => {}
             },
+            // Micro introuvable : le clic gauche ne fait rien (l'icône l'indique déjà).
+            Event::TrayClick => {
+                if self.audio.muted().is_some() {
+                    self.toggle();
+                }
+            }
             Event::ShowWindow => self.show_window(),
             Event::WindowHidden => {
                 self.meter_timer.stop();
@@ -643,6 +651,15 @@ impl Controller {
     fn show_window(&mut self) {
         if let Some(ui) = self.ui.upgrade() {
             let _ = ui.show();
+            // show() ne fait rien sur une fenêtre déjà visible mais passée derrière : on la
+            // ramène explicitement au premier plan (aussi après création, au tour suivant).
+            crate::window_focus::bring_to_front(ui.window());
+            let weak = ui.as_weak();
+            slint::Timer::single_shot(Duration::from_millis(60), move || {
+                if let Some(ui) = weak.upgrade() {
+                    crate::window_focus::bring_to_front(ui.window());
+                }
+            });
             self.window_state = None; // force la mise à jour de l'icône de la fenêtre
             self.refresh();
             self.meter_timer.start(TimerMode::Repeated, Duration::from_millis(33), || post(Event::MeterTick));

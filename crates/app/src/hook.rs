@@ -5,6 +5,10 @@
 //!   dans l'appli au premier plan (ex. F2 = renommer dans l'Explorateur) ;
 //! - mode capture : la prochaine touche (hors modificateurs) est renvoyée puis consommée,
 //!   pour configurer un raccourci depuis la fenêtre sans dépendre du clavier de l'UI.
+//!
+//! Windows n'appelle pas ce hook tant qu'une fenêtre de notre propre processus est au premier
+//! plan : la fenêtre transmet alors ses propres événements clavier à [`handle_key`], qui
+//! applique exactement la même logique (et le même état, d'où aucune double bascule).
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
@@ -31,6 +35,8 @@ static PTT_VK: AtomicU32 = AtomicU32::new(0);
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 static TOGGLE_DOWN: AtomicBool = AtomicBool::new(false);
 static PTT_DOWN: AtomicBool = AtomicBool::new(false);
+/// Touche qui vient d'être capturée : ses répétitions et son relâchement sont ignorés.
+static SUPPRESS_VK: AtomicU32 = AtomicU32::new(0);
 static THREAD_ID: AtomicU32 = AtomicU32::new(0);
 static SINK: std::sync::OnceLock<fn(HookEvent)> = std::sync::OnceLock::new();
 
@@ -77,34 +83,51 @@ fn emit(event: HookEvent) {
     }
 }
 
+/// Traite une touche, depuis le hook global ou depuis la fenêtre quand elle a le focus.
+/// Renvoie `true` si la touche doit être consommée (uniquement en mode capture).
+pub fn handle_key(vk: u32, down: bool) -> bool {
+    let up = !down;
+    let suppressed = SUPPRESS_VK.load(Relaxed);
+    if suppressed != 0 && vk == suppressed {
+        if up {
+            SUPPRESS_VK.store(0, Relaxed);
+        }
+        return true;
+    }
+    if CAPTURING.load(Relaxed) {
+        // Raccourcis globaux suspendus pendant la capture.
+        if down && !is_modifier(vk) {
+            CAPTURING.store(false, Relaxed);
+            SUPPRESS_VK.store(vk, Relaxed);
+            emit(HookEvent::Captured(vk, current_mods()));
+            return true;
+        }
+    } else if vk == TOGGLE_VK.load(Relaxed) {
+        // La répétition automatique (touche maintenue) ne rebascule pas.
+        if down && !TOGGLE_DOWN.load(Relaxed) && current_mods() == TOGGLE_MODS.load(Relaxed) {
+            TOGGLE_DOWN.store(true, Relaxed);
+            emit(HookEvent::Toggle);
+        } else if up {
+            TOGGLE_DOWN.store(false, Relaxed);
+        }
+    } else if vk != 0 && vk == PTT_VK.load(Relaxed) {
+        if down && !PTT_DOWN.swap(true, Relaxed) {
+            emit(HookEvent::PttDown);
+        } else if up && PTT_DOWN.swap(false, Relaxed) {
+            emit(HookEvent::PttUp);
+        }
+    }
+    false
+}
+
 unsafe extern "system" fn callback(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code >= 0 {
         let info = &*(lparam.0 as *const KBDLLHOOKSTRUCT);
-        let vk = info.vkCode;
         let msg = wparam.0 as u32;
         let down = msg == WM_KEYDOWN || msg == WM_SYSKEYDOWN;
         let up = msg == WM_KEYUP || msg == WM_SYSKEYUP;
-
-        if CAPTURING.load(Relaxed) {
-            if down && !is_modifier(vk) {
-                CAPTURING.store(false, Relaxed);
-                emit(HookEvent::Captured(vk, current_mods()));
-                return LRESULT(1);
-            }
-        } else if vk == TOGGLE_VK.load(Relaxed) {
-            // La répétition automatique (touche maintenue) ne rebascule pas.
-            if down && !TOGGLE_DOWN.load(Relaxed) && current_mods() == TOGGLE_MODS.load(Relaxed) {
-                TOGGLE_DOWN.store(true, Relaxed);
-                emit(HookEvent::Toggle);
-            } else if up {
-                TOGGLE_DOWN.store(false, Relaxed);
-            }
-        } else if vk != 0 && vk == PTT_VK.load(Relaxed) {
-            if down && !PTT_DOWN.swap(true, Relaxed) {
-                emit(HookEvent::PttDown);
-            } else if up && PTT_DOWN.swap(false, Relaxed) {
-                emit(HookEvent::PttUp);
-            }
+        if (down || up) && handle_key(info.vkCode, down) {
+            return LRESULT(1);
         }
     }
     CallNextHookEx(None, code, wparam, lparam)
