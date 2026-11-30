@@ -44,6 +44,7 @@ fn main() {
         "" | "--tray" => return run_gui(command != "--tray"),
         "apo-install" => args.get(2).map_or(Err(USAGE.into()), |id| apo_setup::install(APO_DLL, id)),
         "apo-uninstall" => apo_setup::uninstall(),
+        "uninstall-cleanup" => uninstall_cleanup(),
         _ => {
             // Commandes de diagnostic : sortie dans la console qui a lancé l'exe.
             // SAFETY: rattachement à la console parente, sans effet si aucune.
@@ -65,6 +66,18 @@ fn main() {
         eprintln!("Erreur : {e}");
         std::process::exit(1);
     }
+}
+
+/// Appelé par le désinstalleur (administrateur) : retire le module audio s'il est installé et
+/// le lancement avec Windows. Ne bloque jamais la désinstallation : les erreurs sont journalisées.
+fn uninstall_cleanup() -> Result<(), String> {
+    if apo_setup::read_installed_endpoint().is_some() {
+        if let Err(e) = apo_setup::uninstall() {
+            settings::log(&format!("Désinstallation du module audio : {e}"));
+        }
+    }
+    autostart::set(false);
+    Ok(())
 }
 
 fn status() -> Result<(), String> {

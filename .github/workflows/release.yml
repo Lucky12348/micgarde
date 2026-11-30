@@ -1,0 +1,72 @@
+# Publication : pousser une étiquette « v0.1.0 » (même numéro que Cargo.toml) compile l'appli
+# et l'installateur, puis crée un BROUILLON de version GitHub avec les fichiers joints.
+# Le brouillon est à relire et publier à la main depuis l'onglet « Releases ».
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Vérifier que l'étiquette correspond à la version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "Étiquette ${{ github.ref_name }} ≠ version Cargo.toml ($version)" }
+
+      - name: Rust (toolchain GNU, comme en local)
+        shell: pwsh
+        run: |
+          rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+          rustup default stable-x86_64-pc-windows-gnu
+
+      - name: MinGW-w64 et Inno Setup
+        shell: pwsh
+        run: |
+          choco install mingw innosetup -y --no-progress
+          "C:\ProgramData\mingw64\mingw64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Compiler l'appli et l'installateur
+        shell: pwsh
+        run: ./build.ps1
+
+      - name: Empreintes SHA-256
+        shell: pwsh
+        run: |
+          Get-ChildItem dist\MicGarde.exe, dist\MicGarde-Setup-*.exe |
+            ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), $_.Name } |
+            Out-File dist\SHA256SUMS.txt -Encoding ascii
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Brouillon de version
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/MicGarde-Setup-*.exe
+            dist/MicGarde.exe
+            dist/SHA256SUMS.txt
+
+      - name: Fichiers (lancement manuel)
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: micgarde
+          path: |
+            dist/MicGarde-Setup-*.exe
+            dist/MicGarde.exe
+            dist/SHA256SUMS.txt

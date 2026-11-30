@@ -47,9 +47,18 @@ dans le registre et redémarre le service audio.
 Le module fonctionne même quand l'appli est fermée (réglages par défaut : actif, intensité
 maximale) ; l'appli sert à le piloter et à couper le micro.
 
+## Installation
+
+Télécharger `MicGarde-Setup-<version>.exe` dans les
+[Releases](https://github.com/Lucky12348/micgarde/releases) et le lancer : installation dans
+`C:\Program Files\MicGarde`, raccourci dans le menu Démarrer, désinstallation depuis
+*Paramètres › Applications* (retire aussi le module audio). Les empreintes SHA-256 sont dans
+`SHA256SUMS.txt`. L'exécutable n'est pas signé : Windows SmartScreen peut demander une
+confirmation (« Informations complémentaires › Exécuter quand même »).
+
 ## Utilisation
 
-1. Lancer `MicGarde.exe`.
+1. Lancer MicGarde (menu Démarrer).
 2. Module **03 · MODULE AUDIO WINDOWS** → **INSTALLER** (fenêtre UAC ; le son se coupe ~2 s).
 3. Régler l'intensité avec le potentiomètre (glisser verticalement ou molette).
 
@@ -66,8 +75,13 @@ Prérequis : [Rust](https://rustup.rs) (toolchain `x86_64-pc-windows-gnu`) et Mi
 ([WinLibs](https://winlibs.com), variante MSVCRT).
 
 ```powershell
-.\build.ps1        # → dist\MicGarde.exe
+.\build.ps1        # → dist\MicGarde.exe, et dist\MicGarde-Setup-<version>.exe si Inno Setup 6 est installé
 ```
+
+Publier une version : mettre le numéro dans `Cargo.toml` (`[workspace.package] version`), puis
+pousser l'étiquette correspondante (`git tag v0.1.0` puis `git push origin v0.1.0`). La
+compilation GitHub Actions (`.github/workflows/release.yml`) crée un brouillon de version avec
+l'installateur, l'exe et les empreintes ; il reste à le relire et le publier.
 
 Diagnostic : `MicGarde.exe status` (état du module en direct), `MicGarde.exe set on|off|<dB>`.
 
