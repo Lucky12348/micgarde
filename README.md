@@ -1,28 +1,94 @@
-# MicGarde
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="MicGarde: mic mute and AI noise reduction built into the microphone" width="100%">
+</p>
 
-**Mic mute + AI noise reduction built into the microphone, for Windows.**
-One executable, no virtual cable, no graphics card required, no subscription.
+<p align="center">
+  <a href="https://github.com/Lucky12348/micgarde/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Lucky12348/micgarde?style=flat-square&color=B5F23D&labelColor=141516"></a>
+  <img alt="Windows 10 / 11" src="https://img.shields.io/badge/Windows-10%20%2F%2011-EEECE6?style=flat-square&labelColor=141516">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-EEECE6?style=flat-square&labelColor=141516"></a>
+  <a href="https://slint.dev"><img alt="Made with Slint" src="https://img.shields.io/badge/made%20with-Slint-EEECE6?style=flat-square&labelColor=141516"></a>
+</p>
 
-[![Made with Slint](https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png)](https://slint.dev)
+<p align="center">
+  <a href="https://github.com/Lucky12348/micgarde/releases/latest"><b>Download</b></a> ·
+  <a href="#how-it-works">How it works</a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="docs/PERFORMANCE-AND-SECURITY.md">Performance &amp; security</a>
+</p>
 
-## What MicGarde does
+---
 
-- **Mute / unmute the mic** with a shortcut (F2 by default), a left click on the notification
-  icon, or a click on the state lamp in the window.
-  Shortcuts do not "steal" the key: F2 still renames a file in File Explorer.
-- **Push-to-talk** (F3 by default): the mic is open while the key is held down.
-- **Noise reduction** right *inside* the mic: Discord, OBS, games, browsers… every app
-  receives the cleaned-up voice, with no setting on their side. Two engines to choose from
-  (engine link at the bottom of the noise reduction section, in the Mic tab):
-  - **DeepFilterNet3**: on the CPU, works on every PC (default engine);
-  - **NVIDIA RTX**: the technology behind NVIDIA Broadcast, on an RTX 20 to 50 card. Requires
-    NVIDIA's free "Audio Effects" package ([download page](https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/)),
-    installed by the user (its license does not allow bundling it). If MicGarde is closed
-    or the card is unavailable, the module falls back to DeepFilterNet automatically.
-- **On-screen badge** (label, icon only, bar or frame; 6 positions; optional green "LIVE"
-  badge), state change beeps, start with Windows, dark / light / system theme, English and French.
+MicGarde lives in the Windows notification area. It mutes your mic with one key and cleans
+your voice **inside the microphone itself**: Discord, OBS, games and browsers all receive the
+cleaned-up voice, with nothing to set up on their side.
 
-Detailed measurements, comparison and security review: [docs/PERFORMANCE-AND-SECURITY.md](docs/PERFORMANCE-AND-SECURITY.md).
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><sub>Live, noise reduction on: raw vs. clean meters</sub></td>
+    <td align="center"><sub>Muted: one glance is enough</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screens/mic-live-dark.png" alt="Mic tab, live, noise reduction on"></td>
+    <td width="50%"><img src="docs/assets/screens/mic-muted-dark.png" alt="Mic tab, muted"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Shortcuts, theme, language, badge</sub></td>
+    <td align="center"><sub>Light theme</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/assets/screens/settings-dark.png" alt="Settings tab"></td>
+    <td width="50%"><img src="docs/assets/screens/mic-live-light.png" alt="Mic tab, light theme"></td>
+  </tr>
+</table>
+
+## Features
+
+- **Mute / unmute** with a shortcut (F2 by default), a left click on the tray icon, or a click
+  on the state lamp. Shortcuts don't steal the key: F2 still renames files in Explorer.
+- **Push-to-talk** (F3 by default): the mic is open only while the key is held.
+- **AI noise reduction inside the mic**, with two engines:
+  - **DeepFilterNet3** runs on the CPU and works on every PC. It is the default.
+  - **NVIDIA RTX** is the technology behind NVIDIA Broadcast and needs an RTX 20 to 50 card.
+    You install NVIDIA's free "Audio Effects" package yourself
+    ([download page](https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/));
+    its license does not allow bundling it. If MicGarde is closed or the card is unavailable,
+    the module falls back to DeepFilterNet automatically.
+- **On-screen badge**: label, icon only, bar or frame, in 6 positions, with an optional green
+  "LIVE" badge. You can also turn it off.
+- **Also**: beeps on every change, start with Windows, start muted, dark / light / system
+  theme, English and French.
+
+<p align="center">
+  <img src="docs/assets/controls.png" alt="Three ways to mute: press F2, left-click the tray icon, or click the lamp. Hold F3 for push-to-talk." width="100%">
+</p>
+
+## How it works
+
+<p align="center">
+  <img src="docs/assets/how-it-works.png" alt="Your microphone goes through the MicGarde module inside the Windows audio engine (audiodg.exe), then every app receives the clean voice. The MicGarde app drives the module through shared memory." width="100%">
+</p>
+<p align="center">
+  <img alt="Discord" src="https://img.shields.io/badge/Discord-5865F2?style=flat-square&logo=discord&logoColor=white">
+  <img alt="OBS Studio" src="https://img.shields.io/badge/OBS%20Studio-302E31?style=flat-square&logo=obsstudio&logoColor=white">
+  <img alt="Steam" src="https://img.shields.io/badge/Steam-171A21?style=flat-square&logo=steam&logoColor=white">
+  <img alt="Microsoft Teams" src="https://img.shields.io/badge/Teams-6264A7?style=flat-square&logo=microsoftteams&logoColor=white">
+  <img alt="Zoom" src="https://img.shields.io/badge/Zoom-0B5CFF?style=flat-square&logo=zoom&logoColor=white">
+</p>
+The noise reduction is an **APO** (Audio Processing Object), the official Windows mechanism
+for driver audio effects. `audiodg.exe` loads it on the chosen mic, where it processes 10 ms
+blocks at 48 kHz and adds about 10 ms of latency.
+
+It needs no kernel driver and no signature. Installing it, once and with administrator
+rights, registers it in the registry and restarts the audio service.
+
+The module keeps working while the app is closed, with its default settings (on, maximum
+strength). The app drives the module and mutes the mic.
+
+<p align="center">
+  <img src="docs/assets/footprint.svg" alt="Memory: NVIDIA Broadcast about 1.2 GB, MicGarde about 35 MB" width="100%">
+</p>
 
 | | NVIDIA Broadcast | MicGarde |
 |---|---|---|
@@ -31,47 +97,45 @@ Detailed measurements, comparison and security review: [docs/PERFORMANCE-AND-SEC
 | Compute | GPU, continuously | ~2 % of one core |
 | Virtual device | Yes | No: the real mic is processed |
 
-## How it works
+Detailed measurements, comparison and security review:
+[docs/PERFORMANCE-AND-SECURITY.md](docs/PERFORMANCE-AND-SECURITY.md).
 
-```
-Mic ──► [Windows audio engine: MicGarde module (APO) + DeepFilterNet3] ──► every app
-                                  ▲ shared memory (on/off, strength, meters)
-                             MicGarde app
-```
+## Get started
 
-Noise reduction is an **APO** (Audio Processing Object), the official Windows mechanism
-for driver audio effects. It is loaded by `audiodg.exe` on the chosen mic, processes 10 ms
-blocks (48 kHz) and adds about 10 ms of latency. It needs no kernel driver and no signature:
-installing it (administrator rights, once) registers it in the registry and restarts the
-audio service.
+1. **Install.** Download `MicGarde-Setup-<version>.exe` from the
+   [Releases](https://github.com/Lucky12348/micgarde/releases) and run it. SHA-256 checksums
+   are in `SHA256SUMS.txt`.
+2. **Turn on noise reduction.** Start MicGarde from the Start menu. In the **Mic** tab, click
+   **Install** in the noise reduction section. Windows asks for administrator approval, and the
+   sound cuts out for about 2 seconds.
+3. **Set the strength** with the slider, then press **F2** whenever you want to mute.
 
-The module keeps working while the app is closed (default settings: on, maximum
-strength); the app drives it and mutes the mic.
+> [!NOTE]
+> The executable is not signed, so Windows SmartScreen may ask for confirmation:
+> **More info › Run anyway**.
 
-## Installation
+<details>
+<summary><b>Uninstall</b></summary>
 
-Download `MicGarde-Setup-<version>.exe` from the
-[Releases](https://github.com/Lucky12348/micgarde/releases) and run it: it installs into
-`C:\Program Files\MicGarde`, adds a Start menu shortcut, and uninstalls from
-*Settings › Apps* (which also removes the audio module). SHA-256 checksums are in
-`SHA256SUMS.txt`. The executable is not signed: Windows SmartScreen may ask for a
-confirmation ("More info › Run anyway").
+1. Click **Remove** in the engine view (the engine link in the noise reduction section).
+2. Turn off **Launch with Windows**.
+3. Uninstall MicGarde from *Settings › Apps*. This also removes the audio module.
 
-## Usage
+</details>
 
-1. Start MicGarde (Start menu).
-2. In the **Mic** tab, noise reduction section → **Install** (UAC prompt; the sound cuts out for ~2 s).
-3. Set the strength with the slider.
+<details>
+<summary><b>Known limitations</b></summary>
 
-To remove everything: **Remove** in the engine view (engine link of the noise reduction
-section), turn off "Launch with Windows", then uninstall the app.
+- If the mic is set to a sample rate other than 48 kHz, the sound passes through unprocessed.
+- If "audio enhancements" are disabled for the mic in Windows, the module is not loaded.
+- An app that opens the mic in exclusive or "raw" mode bypasses Windows effects.
 
-Known limitations:
-- a mic set to a sample rate other than 48 kHz: the sound passes through unprocessed;
-- if "audio enhancements" are disabled for the mic in Windows, the module is not loaded;
-- an app that opens the mic in exclusive or "raw" mode bypasses Windows effects.
+</details>
 
-## Building
+## For developers
+
+<details>
+<summary><b>Building</b></summary>
 
 Requirements: [Rust](https://rustup.rs) (`x86_64-pc-windows-gnu` toolchain) and MinGW-w64
 ([WinLibs](https://winlibs.com), MSVCRT flavor).
@@ -80,19 +144,33 @@ Requirements: [Rust](https://rustup.rs) (`x86_64-pc-windows-gnu` toolchain) and 
 .\build.ps1        # → dist\MicGarde.exe, plus dist\MicGarde-Setup-<version>.exe if Inno Setup 6 is installed
 ```
 
-Releasing: set the number in `Cargo.toml` (`[workspace.package] version`), then push the
-matching tag (`git tag v0.1.0` then `git push origin v0.1.0`). The GitHub Actions build
-(`.github/workflows/release.yml`) creates a draft release with the installer, the exe and
-the checksums; review it and publish it.
+</details>
 
-Diagnostics: `MicGarde.exe status` (live module state), `MicGarde.exe set on|off|<dB>`.
+<details>
+<summary><b>Releasing</b></summary>
 
-UI check: `MicGarde.exe ui-snapshot <folder>` renders every screen state of the design
-(dark / light, French / English), the components board, the tray icons and the badges to PNG.
-UI texts are English in `crates/app/ui/*.slint`; the French catalog is
+1. Set the version number in `Cargo.toml` (`[workspace.package] version`).
+2. Push the matching tag: `git tag v0.1.0`, then `git push origin v0.1.0`.
+3. The GitHub Actions build (`.github/workflows/release.yml`) creates a draft release with the
+   installer, the exe and the checksums. Review it, then publish it.
+
+</details>
+
+<details>
+<summary><b>Diagnostics and UI check</b></summary>
+
+- `MicGarde.exe status` shows the live module state.
+- `MicGarde.exe set on|off|<dB>` changes the module settings.
+- `MicGarde.exe ui-snapshot <folder>` renders every screen state to PNG: dark and light,
+  French and English, plus the components board, the tray icons and the badges.
+
+UI texts are in English in `crates/app/ui/*.slint`. The French catalog is
 `crates/app/translations/fr/LC_MESSAGES/micgarde.po`.
 
-## Code layout
+</details>
+
+<details>
+<summary><b>Code layout</b></summary>
 
 | Folder | Contents |
 |---|---|
@@ -100,6 +178,12 @@ UI texts are English in `crates/app/ui/*.slint`; the French catalog is
 | `crates/app` | Application: Slint UI, icons, shortcuts, mic mute, APO installation |
 | `crates/shared` | Identifiers and control block shared by both |
 
+</details>
+
 ## License
 
 MIT, see [LICENSE](LICENSE). Third-party components: [THIRD_PARTY.md](THIRD_PARTY.md).
+
+<p>
+  <a href="https://slint.dev"><img src="https://raw.githubusercontent.com/slint-ui/slint/master/logo/MadeWithSlint-logo-whitebg.png" alt="Made with Slint" height="48"></a>
+</p>
