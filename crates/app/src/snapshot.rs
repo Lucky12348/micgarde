@@ -17,7 +17,7 @@ fn strings(items: &[&str]) -> ModelRc<SharedString> {
 
 /// Common baseline: live mic, module active, DeepFilterNet at 24 dB.
 fn base(ui: &MainWindow) {
-    ui.set_version("1.4.0".into());
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_devices(strings(&["Microphone (3- USB MICROPHONE)", "Headset for communication (Arctis 7 Chat)", "Microphone array (Realtek(R) Audio)"]));
     ui.set_device_index(0);
     ui.set_device_label("Microphone (3- USB MICROPHONE)".into());
@@ -78,7 +78,8 @@ const SCENES: &[(&str, Setup)] = &[
         ui.set_module_state(5);
         ui.set_module_detail("permission denied".into());
     }),
-    ("5-settings", |ui| {
+    ("5-settings", |ui| ui.set_tab(1)),
+    ("5-settings-capture", |ui| {
         ui.set_tab(1);
         ui.set_capturing(2);
     }),

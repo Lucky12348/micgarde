@@ -117,7 +117,7 @@ Detailed measurements, comparison and security review:
 <details>
 <summary><b>Uninstall</b></summary>
 
-1. Click **Remove** in the engine view (the engine link in the noise reduction section).
+1. Click **Remove** in the engine view (*Settings › Noise reduction engine*).
 2. Turn off **Launch with Windows**.
 3. Uninstall MicGarde from *Settings › Apps*. This also removes the audio module.
 

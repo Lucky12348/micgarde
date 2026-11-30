@@ -34,7 +34,6 @@ export global Theme {
     out property <color> on-live: dark ? #141516 : #18191B;
     out property <color> mute: dark ? #E5483F : #D93B33;
     out property <color> mute-ink: dark ? #FF8178 : #B0241D;
-    out property <color> mute-press: dark ? #C93A32 : #BD2F28;
     out property <color> on-mute: #FFFFFF;
     out property <color> warn: dark ? #F0B44C : #C98A1C;
     out property <color> warn-ink: dark ? #F0B44C : #875800;
@@ -42,9 +41,6 @@ export global Theme {
     out property <color> seg-raw: dark ? #B9BBBE : #5E6166;
     out property <color> seg-clean: dark ? #B5F23D : #5A9408;
     out property <color> seg-hot: dark ? #F0B44C : #C98A1C;
-    // On-screen badge colors are fixed whatever the theme (badge previews use them).
-    out property <color> badge-mute: #E5483F;
-    out property <color> badge-live: #B5F23D;
 
     // ---------------------------------------------------------------- type
     out property <string> font-ui: "Atkinson Hyperlegible Next";
@@ -79,7 +75,6 @@ export global Theme {
     out property <length> r-1: 1px;
     out property <length> r-2: 2px;
     out property <length> r-3: 3px;
-    out property <length> r-8: 8px;
 
     // ---------------------------------------------------------------- measures
     out property <length> win-w: 420px;

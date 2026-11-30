@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use micgarde_shared::{APO_CLSID_STR, APO_NAME, LEGACY_DATA_DIR};
+use micgarde_shared::{APO_CLSID_STR, APO_NAME};
 use windows::core::{w, HSTRING, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, ERROR_FILE_NOT_FOUND, HANDLE, LUID, WIN32_ERROR};
 use windows::Win32::Security::{
@@ -156,16 +156,9 @@ fn install_dll(bytes: &[u8]) -> Res<PathBuf> {
     Ok(target)
 }
 
-/// Modules up to protocol 2 wrote a log into this folder, writable by the
-/// audio service: remove it (the current module no longer writes any file).
-fn remove_legacy_data_dir() {
-    let _ = std::fs::remove_dir_all(LEGACY_DATA_DIR);
-}
-
 pub fn install(dll_bytes: &[u8], device_id: &str) -> Res<()> {
     let endpoint = endpoint_key(device_id)?;
     enable_backup_restore_privileges()?;
-    remove_legacy_data_dir();
     // Moving to another mic: first remove the effect from the old one.
     if let Some(previous) = read_installed_endpoint().filter(|p| *p != endpoint) {
         remove_fx_values(&previous)?;
@@ -242,7 +235,6 @@ pub fn uninstall() -> Res<()> {
     let dll = Path::new(INSTALL_DIR).join(DLL_NAME);
     let _ = std::fs::remove_file(dll.with_extension("dll.old"));
     let _ = std::fs::remove_file(&dll);
-    remove_legacy_data_dir();
     Ok(())
 }
 

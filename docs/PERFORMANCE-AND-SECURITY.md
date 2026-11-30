@@ -82,7 +82,7 @@ remains the best documented choice on the CPU.
 ### Checked and fixed
 | Risk | Fix |
 |---|---|
-| The module wrote a log into `C:\ProgramData\MicGarde`, a folder writable by the audio service: a symbolic link placed there could have redirected a write made with the service account | The module no longer writes any file (Windows debug channel only); the folder and its rights are removed on install |
+| The module wrote a log into `C:\ProgramData\MicGarde`, a folder writable by the audio service: a symbolic link placed there could have redirected a write made with the service account | The module no longer writes any file (Windows debug channel only) |
 | Shared memory readable by low integrity processes (sandboxed browser tabs): possible access to the mic audio | Medium integrity label forbidding reads and writes from lower levels |
 | Setting values and audio returned by the app read by `audiodg` without checks | Strength clamped (0–100 dB, 0–100 %), invalid values replaced; returned audio clamped to [−1, 1], NaN/infinity replaced by silence |
 | Mic identifier used to build a registry path written as administrator | Strict validation: a `{8-4-4-4-12}` GUID only |

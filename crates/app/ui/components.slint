@@ -119,7 +119,7 @@ export component ExternalGlyph inherits Glyph16 {
     commands: "M 6 4 L 12 4 L 12 10 M 12 4 L 4.5 11.5";
 }
 
-export component ShieldGlyph inherits Path {
+component ShieldGlyph inherits Path {
     in property <length> size: Theme.icon;
     in property <color> color: Theme.on-ctl;
     width: self.size;
@@ -537,7 +537,7 @@ export component KeyCap inherits Rectangle {
 }
 
 // Dashed 1 px outline (capture state): 4 px dashes, 3 px gaps, drawn as plain rectangles.
-export component DashedBox inherits Rectangle {
+component DashedBox inherits Rectangle {
     in property <color> ink;
     property <length> pitch: 7px;
     for i in ceil(root.width / root.pitch): Rectangle {
@@ -709,7 +709,7 @@ export component RadioRow inherits Rectangle {
 
 // ------------------------------------------------------------------ dropdown
 
-export component Tooltip inherits Rectangle {
+component Tooltip inherits Rectangle {
     in property <string> text;
     width: min(Theme.tooltip-max-w, label.preferred-width + 2 * Theme.sp-8);
     height: label.preferred-height + 2 * Theme.sp-4;

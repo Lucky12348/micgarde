@@ -119,7 +119,8 @@ export component MainWindow inherits Window {
     height: Theme.win-h;
 
     in property <image> app-icon;
-    in-out property <int> tab; // 0 Mic, 1 Settings, 2 Settings › Badge, 3 Mic › Engine
+    in-out property <int> tab; // 0 Mic, 1 Settings, 2 Settings › Badge, 3 Engine
+    in-out property <int> engine-from; // tab that opened the engine view (0 Mic, 1 Settings)
 
     // mic
     in property <int> mic-state; // 0 live, 1 muted, 2 not found
@@ -243,8 +244,8 @@ export component MainWindow inherits Window {
                 padding-right: Theme.sp-24;
                 spacing: Theme.sp-24;
                 alignment: start;
-                Tab { text: @tr("Mic"); active: root.tab == 0 || root.tab == 3; clicked => { root.tab = 0; } }
-                Tab { text: @tr("Settings"); active: root.tab == 1 || root.tab == 2; clicked => { root.tab = 1; } }
+                Tab { text: @tr("Mic"); active: root.tab == 0 || (root.tab == 3 && root.engine-from == 0); clicked => { root.tab = 0; } }
+                Tab { text: @tr("Settings"); active: root.tab == 1 || root.tab == 2 || (root.tab == 3 && root.engine-from == 1); clicked => { root.tab = 1; } }
             }
             Rectangle { y: parent.height - self.height; height: Theme.line-w; background: Theme.line; }
         }
@@ -436,12 +437,21 @@ export component MainWindow inherits Window {
                                 horizontal-stretch: 1;
                             }
                             // entry to the engine sub-view
-                            HorizontalLayout {
-                                spacing: Theme.sp-4;
+                            Rectangle {
                                 horizontal-stretch: 0;
-                                Small { text: root.engine == 1 ? "NVIDIA RTX" : "DeepFilterNet"; color: engine-link.has-hover ? Theme.text : Theme.text-2; }
-                                Chevron { dir: 3; size: Theme.icon-small; color: engine-link.has-hover ? Theme.text : Theme.text-2; y: (parent.height - self.height) / 2; }
-                                engine-link := TouchArea { mouse-cursor: pointer; clicked => { root.tab = 3; } }
+                                width: engine-row.preferred-width;
+                                engine-row := HorizontalLayout {
+                                    spacing: Theme.sp-4;
+                                    Small { text: root.engine == 1 ? "NVIDIA RTX" : "DeepFilterNet"; color: engine-link.has-hover ? Theme.text : Theme.text-2; }
+                                    Chevron { dir: 3; size: Theme.icon-small; color: engine-link.has-hover ? Theme.text : Theme.text-2; y: (parent.height - self.height) / 2; }
+                                }
+                                engine-link := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.engine-from = 0;
+                                        root.tab = 3;
+                                    }
+                                }
                             }
                         }
                     }
@@ -509,10 +519,18 @@ export component MainWindow inherits Window {
         // ---------------- Settings tab (screen 5): 3 groups, 44 px rows, 14 px text
         if root.tab == 1: VerticalLayout {
             vertical-stretch: 1;
-            VerticalLayout {
+            // Scrolls with the wheel when the groups are taller than the window.
+            Rectangle {
+            vertical-stretch: 1;
+            settings-view := Flickable {
+                width: 100%;
+                height: 100%;
+                content-height: settings-content.preferred-height;
+            settings-content := VerticalLayout {
+                width: settings-view.width;
                 padding-left: Theme.sp-24;
                 padding-right: Theme.sp-24;
-                padding-top: Theme.sp-20;
+                padding-top: Theme.sp-12;
 
                 SectionTitle { text: @tr("Shortcuts"); }
                 Rectangle { height: Theme.sp-6; }
@@ -534,9 +552,10 @@ export component MainWindow inherits Window {
                         clicked => { root.capture-ptt(); }
                     }
                 }
-                Small { text: @tr("Esc: cancel · Backspace: disable"); color: Theme.text-3; height: Theme.lh-18; }
+                // Shown while a shortcut is being captured, when it is useful.
+                if root.capturing != 0: Small { text: @tr("Esc: cancel · Backspace: disable"); color: Theme.text-3; height: Theme.lh-18; }
 
-                Rectangle { height: 22px; }
+                Rectangle { height: Theme.sp-12; }
                 SectionTitle { text: @tr("Appearance"); }
                 Rectangle { height: Theme.sp-6; }
                 SettingRow {
@@ -559,26 +578,49 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                Rectangle { height: 22px; }
+                Rectangle { height: Theme.sp-12; }
                 SectionTitle { text: @tr("Behaviour"); }
                 Rectangle { height: Theme.sp-6; }
                 SwitchRow { text: @tr("Beep on every change"); on: root.beeps; toggled(v) => { root.set-beeps(v); } }
                 SwitchRow { text: @tr("Start muted"); on: root.start-muted; toggled(v) => { root.set-start-muted(v); } }
                 SwitchRow { text: @tr("Launch with Windows"); on: root.autostart; toggled(v) => { root.set-autostart(v); } }
                 NavRow { text: @tr("On-screen badge"); value: root.badge-summary; clicked => { root.tab = 2; } }
+                NavRow {
+                    text: @tr("Noise reduction engine");
+                    value: root.engine == 1 ? "NVIDIA RTX" : "DeepFilterNet";
+                    clicked => {
+                        root.engine-from = 1;
+                        root.tab = 3;
+                    }
+                }
             }
-            Rectangle { vertical-stretch: 1; }
+            }
+            // scroll indicator, only when the content overflows
+            if settings-view.content-height > settings-view.height: Rectangle {
+                x: parent.width - Theme.sp-4;
+                y: -settings-view.content-y * settings-view.height / settings-view.content-height;
+                width: 2px;
+                height: settings-view.height * settings-view.height / settings-view.content-height;
+                border-radius: Theme.r-1;
+                background: Theme.line-strong;
+            }
+            }
             Footer {
                 HorizontalLayout {
                     spacing: Theme.sp-4;
                     horizontal-stretch: 1;
                     Mono { text: "MicGarde " + root.version + " ·"; font-family: Theme.font-ui; }
-                    HorizontalLayout {
-                        spacing: Theme.sp-4;
-                        Mono { text: "GitHub"; font-family: Theme.font-ui; color: gh.has-hover ? Theme.text : Theme.text-2; }
-                        ExternalGlyph { size: Theme.icon-tiny; color: gh.has-hover ? Theme.text : Theme.text-2; y: (parent.height - self.height) / 2; }
+                    Rectangle {
+                        horizontal-stretch: 0;
+                        width: gh-row.preferred-width;
+                        gh-row := HorizontalLayout {
+                            spacing: Theme.sp-4;
+                            Mono { text: "GitHub"; font-family: Theme.font-ui; color: gh.has-hover ? Theme.text : Theme.text-2; }
+                            ExternalGlyph { size: Theme.icon-tiny; color: gh.has-hover ? Theme.text : Theme.text-2; y: (parent.height - self.height) / 2; }
+                        }
                         gh := TouchArea { mouse-cursor: pointer; clicked => { root.open-github(); } }
                     }
+                    Rectangle { horizontal-stretch: 1; }
                 }
                 Rectangle {
                     horizontal-stretch: 0;
@@ -663,7 +705,7 @@ export component MainWindow inherits Window {
             padding-left: Theme.sp-24;
             padding-right: Theme.sp-24;
             padding-top: Theme.sp-12;
-            BackRow { text: @tr("Noise reduction engine"); back => { root.tab = 0; } }
+            BackRow { text: @tr("Noise reduction engine"); back => { root.tab = root.engine-from; } }
             Rectangle { height: Theme.sp-12; }
             SectionTitle { text: @tr("Engine"); }
             Rectangle { height: Theme.sp-4; }

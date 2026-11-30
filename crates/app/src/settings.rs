@@ -167,21 +167,15 @@ impl Settings {
         match std::fs::read_to_string(file()) {
             Ok(text) => {
                 let value: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-                let settings = if value.get("DeviceId").is_some() {
-                    log("Settings from the old (C#) version imported");
-                    Settings::from_legacy(&value)
-                } else {
-                    let badge_off = Settings::legacy_badge_off(&value);
-                    let mut settings: Settings = serde_json::from_value(value).unwrap_or_else(|e| {
-                        log(&format!("Unreadable settings, using defaults: {e}"));
-                        Settings::default()
-                    });
-                    if badge_off {
-                        log("Old \"badge off\" setting migrated to the None style");
-                        settings.badge_style = BadgeStyle::None;
-                    }
-                    settings
-                };
+                let badge_off = Settings::legacy_badge_off(&value);
+                let mut settings: Settings = serde_json::from_value(value).unwrap_or_else(|e| {
+                    log(&format!("Unreadable settings, using defaults: {e}"));
+                    Settings::default()
+                });
+                if badge_off {
+                    log("Old \"badge off\" setting migrated to the None style");
+                    settings.badge_style = BadgeStyle::None;
+                }
                 (settings, false)
             }
             Err(_) => (Settings::default(), true),
@@ -192,30 +186,6 @@ impl Settings {
     fn legacy_badge_off(v: &serde_json::Value) -> bool {
         v.get("badge_style").is_none()
             && ["badge", "badge_enabled", "show_badge", "overlay"].iter().any(|k| v.get(*k).and_then(|x| x.as_bool()) == Some(false))
-    }
-
-    /// Imports the C# prototype's settings (same key and modifier codes,
-    /// badge corner stored as an integer 0…3 in the same order).
-    fn from_legacy(v: &serde_json::Value) -> Settings {
-        let d = Settings::default();
-        let text = |k: &str| v.get(k).and_then(|x| x.as_str()).map(String::from);
-        let num = |k: &str, def: u32| v.get(k).and_then(|x| x.as_u64()).map_or(def, |n| n as u32);
-        let flag = |k: &str, def: bool| v.get(k).and_then(|x| x.as_bool()).unwrap_or(def);
-        Settings {
-            device_id: text("DeviceId"),
-            device_name: text("DeviceName"),
-            toggle_key: num("ToggleKey", d.toggle_key),
-            toggle_mods: num("ToggleMods", d.toggle_mods),
-            ptt_key: num("PttKey", d.ptt_key),
-            beeps: flag("Beeps", d.beeps),
-            badge_style: if flag("Overlay", true) { BadgeStyle::Label } else { BadgeStyle::None },
-            badge_position: [Position::TopLeft, Position::TopRight, Position::BottomLeft, Position::BottomRight]
-                .get(num("OverlayCorner", 1) as usize)
-                .copied()
-                .unwrap_or(d.badge_position),
-            start_muted: flag("StartMuted", d.start_muted),
-            ..d
-        }
     }
 
     pub fn save(&self) {

@@ -11,8 +11,6 @@ pub const APO_COPYRIGHT: &str = "MicGarde contributors, MIT";
 /// APO ↔ app protocol version: the app offers to update an older module.
 pub const PROTOCOL: u32 = 3;
 
-/// Old APO log folder (protocol ≤ 2), removed on install.
-pub const LEGACY_DATA_DIR: &str = r"C:\ProgramData\MicGarde";
 
 /// Shared control memory and "audio block available" event, created by the APO.
 pub const CONTROL_NAME: &str = r"Global\MicGarde.Control.v2";

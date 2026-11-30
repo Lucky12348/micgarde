@@ -1,10 +1,10 @@
 ; MicGarde installer (Inno Setup 6), built by build.ps1:
-;   ISCC.exe /DAppVersion=0.1.0 installer\MicGarde.iss
+;   ISCC.exe /DAppVersion=0.2.0 installer\MicGarde.iss
 ; Produces dist\MicGarde-Setup-<version>.exe
 
 #define AppName "MicGarde"
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.2.0"
 #endif
 #define AppExe "MicGarde.exe"
 #define AppUrl "https://github.com/Lucky12348/micgarde"
