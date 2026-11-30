@@ -21,10 +21,15 @@ pub struct Tray {
     icons: [Icon; 3],
     state: Option<MicState>,
     lang: Language,
+    light_taskbar: bool,
 }
 
-fn make_icon(state: MicState) -> Icon {
-    Icon::from_rgba(icon::render(32, state), 32, 32).expect("valid icon")
+fn make_icon(state: MicState, light_taskbar: bool) -> Icon {
+    Icon::from_rgba(icon::render_for(32, state, light_taskbar), 32, 32).expect("valid icon")
+}
+
+fn make_icons(light_taskbar: bool) -> [Icon; 3] {
+    [MicState::Live, MicState::Muted, MicState::Missing].map(|s| make_icon(s, light_taskbar))
 }
 
 impl Tray {
@@ -47,7 +52,8 @@ impl Tray {
         }));
         MenuEvent::set_event_handler(Some(std::sync::Arc::new(move |event: MenuEvent| on_menu(event.id.0.as_str()))));
 
-        let icons = [make_icon(MicState::Live), make_icon(MicState::Muted), make_icon(MicState::Missing)];
+        let light_taskbar = crate::theme::taskbar_is_light();
+        let icons = make_icons(light_taskbar);
         let icon = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
@@ -55,7 +61,16 @@ impl Tray {
             .with_icon(icons[2].clone())
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Tray { icon, open, quit, toggle, noise, icons, state: None, lang })
+        Ok(Tray { icon, open, quit, toggle, noise, icons, state: None, lang, light_taskbar })
+    }
+
+    /// Follows the taskbar's light / dark mode (icon variant).
+    pub fn set_light_taskbar(&mut self, light: bool) {
+        if light != self.light_taskbar {
+            self.light_taskbar = light;
+            self.icons = make_icons(light);
+            self.state = None; // forces the icon update
+        }
     }
 
     /// Menu language (applied immediately).

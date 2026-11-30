@@ -94,16 +94,55 @@ const SCENES: &[(&str, Setup)] = &[
 ];
 
 fn write_png(path: &Path, buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>) -> Result<(), String> {
+    write_rgba(path, buffer.width(), buffer.height(), buffer.as_bytes())
+}
+
+fn write_rgba(path: &Path, width: u32, height: u32, rgba: &[u8]) -> Result<(), String> {
     let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), buffer.width(), buffer.height());
+    let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), width, height);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
     let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
-    writer.write_image_data(buffer.as_bytes()).map_err(|e| e.to_string())
+    writer.write_image_data(rgba).map_err(|e| e.to_string())
+}
+
+/// Notification icons (16 px, and 64 px to inspect) for dark and light taskbars, and the
+/// on-screen badge in every style, muted and live, in both languages.
+fn icons_and_badges(dir: &Path) -> Result<(), String> {
+    use crate::icon::{render_for, MicState};
+    use crate::overlay::{preview, Badge, Overlay};
+    use crate::settings::{BadgeStyle, Position};
+    for light in [false, true] {
+        for (state, name) in [(MicState::Live, "live"), (MicState::Muted, "muted"), (MicState::Missing, "missing")] {
+            for size in [16, 64] {
+                let file = dir.join(format!("tray-{name}-{}-{size}.png", if light { "light" } else { "dark" }));
+                write_rgba(&file, size, size, &render_for(size, state, light))?;
+            }
+        }
+    }
+    let _overlay = Overlay::new(|_| {}); // loads the badge font into GDI
+    let cases = [
+        (BadgeStyle::Label, Position::TopRight, "label"),
+        (BadgeStyle::Label, Position::TopCenter, "label-top-center"),
+        (BadgeStyle::Icon, Position::TopRight, "icon"),
+        (BadgeStyle::Bar, Position::TopCenter, "bar-top"),
+        (BadgeStyle::Bar, Position::BottomCenter, "bar-bottom"),
+        (BadgeStyle::Frame, Position::TopRight, "frame"),
+    ];
+    for (style, position, name) in cases {
+        for (live, text, suffix) in [(false, "MICRO COUP\u{c9}", "muted-fr"), (false, "MUTED", "muted-en"), (true, "EN DIRECT", "live-fr"), (true, "LIVE", "live-en")] {
+            let (w, h, x, y, rgba) = preview(Badge { style, position, live, text });
+            let file = dir.join(format!("badge-{name}-{suffix}.png"));
+            write_rgba(&file, w, h, &rgba)?;
+            println!("{} at {x},{y}", file.display());
+        }
+    }
+    Ok(())
 }
 
 pub fn run(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    icons_and_badges(dir)?;
     for (lang, suffix) in [("fr", "fr"), ("", "en")] {
     for dark in [true, false] {
         let gallery = Gallery::new().map_err(|e| e.to_string())?;

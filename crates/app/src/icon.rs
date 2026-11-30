@@ -2,7 +2,8 @@
 //! mockup: a rounded square in the state color carrying a microphone.
 //! - live: signal green square, graphite mic;
 //! - muted: red square, white struck-through mic;
-//! - not found: amber outline, exclamation mark.
+//! - not found: amber outline, question mark.
+//! The notification area has a variant for a light taskbar.
 //! Used for the notification area, the window, the exe's .ico (build.rs) and the badge.
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -16,7 +17,11 @@ pub type Rgb = [u8; 3];
 pub const LIVE: Rgb = [0xB5, 0xF2, 0x3D];
 pub const MUTE: Rgb = [0xE5, 0x48, 0x3F];
 pub const WARN: Rgb = [0xF0, 0xB4, 0x4C];
-pub const INK: Rgb = [0x12, 0x13, 0x14];
+pub const INK: Rgb = [0x14, 0x15, 0x16];
+/// Light taskbar variants (mockup): outline of the green square, darker red and amber.
+pub const LIVE_EDGE: Rgb = [0x5A, 0x94, 0x08];
+pub const MUTE_LIGHT: Rgb = [0xD9, 0x3B, 0x33];
+pub const WARN_LIGHT: Rgb = [0xA8, 0x6F, 0x0C];
 pub const WHITE: Rgb = [0xFF, 0xFF, 0xFF];
 
 // ---------------------------------------------------------------- geometry (signed distances)
@@ -94,25 +99,66 @@ fn compose(size: u32, layers: &[(Vec<f32>, Rgb)]) -> Vec<u8> {
     out
 }
 
-/// State icon (non premultiplied RGBA) `size`×`size`.
+/// Notification-area mic on the mockup's 16 grid: body 4 × 7, stand radius 4, stroke 1.4.
+fn mic16(x: f32, y: f32, slashed: bool) -> f32 {
+    let mut d = rounded_rect(x, y, 6.0, 2.5, 4.0, 7.0, 2.0);
+    d = d.min(lower_arc(x, y, 8.0, 7.5, 4.0, 0.7));
+    d = d.min(segment(x, y, 8.0, 11.5, 8.0, 13.5, 0.7));
+    if slashed {
+        d = d.max(-segment(x, y, 3.0, 3.0, 13.0, 13.0, 1.7)); // cut out around the strike
+        d = d.min(segment(x, y, 3.0, 3.0, 13.0, 13.0, 0.75));
+    }
+    d
+}
+
+/// "?" of the not-found icon on the 16 grid: hook, stem and dot.
+fn question16(x: f32, y: f32) -> f32 {
+    let (cx, cy, r, hw) = (8.0f32, 6.2f32, 2.3f32, 0.8f32);
+    let angle = (y - cy).atan2(x - cx);
+    // arc from the left point, over the top, down to 45° on the right (y points down)
+    let end = (cx + r * std::f32::consts::FRAC_1_SQRT_2, cy + r * std::f32::consts::FRAC_1_SQRT_2);
+    let arc = if angle <= std::f32::consts::FRAC_PI_4 {
+        (((x - cx).powi(2) + (y - cy).powi(2)).sqrt() - r).abs() - hw
+    } else {
+        let left = ((x - (cx - r)).powi(2) + (y - cy).powi(2)).sqrt();
+        let right = ((x - end.0).powi(2) + (y - end.1).powi(2)).sqrt();
+        left.min(right) - hw
+    };
+    let hook = segment(x, y, end.0, end.1, 8.0, 9.4, hw).min(segment(x, y, 8.0, 9.4, 8.0, 10.2, hw));
+    let dot = ((x - 8.0).powi(2) + (y - 12.4).powi(2)).sqrt() - 0.95;
+    arc.min(hook).min(dot)
+}
+
+/// State icon (non premultiplied RGBA) `size`×`size`, for a dark background.
 pub fn render(size: u32, state: MicState) -> Vec<u8> {
-    // 16 grid (notification area): the mic (24 grid) is scaled down by 1.7 and
-    // centered, as in the mockup (height 2.5 → 13.5).
-    const K: f32 = 1.7;
-    let mic = |x: f32, y: f32, slashed| mic24((x - 8.0) * K + 12.0, (y - 8.0) * K + 12.0, slashed) / K;
+    render_for(size, state, false)
+}
+
+/// State icon for the notification area; `light_taskbar` picks the variant drawn for a light
+/// Windows taskbar (darker red and amber, outlined green square).
+pub fn render_for(size: u32, state: MicState, light_taskbar: bool) -> Vec<u8> {
+    let square = |x: f32, y: f32| rounded_rect(x, y, 0.5, 0.5, 15.0, 15.0, 2.0);
     match state {
+        MicState::Live if light_taskbar => compose(size, &[
+            (coverage(size, 16.0, square), LIVE_EDGE),
+            (coverage(size, 16.0, |x, y| rounded_rect(x, y, 1.5, 1.5, 13.0, 13.0, 1.2)), LIVE),
+            (coverage(size, 16.0, |x, y| mic16(x, y, false)), INK),
+        ]),
         MicState::Live => compose(size, &[
-            (coverage(size, 16.0, |x, y| rounded_rect(x, y, 0.5, 0.5, 15.0, 15.0, 3.5)), LIVE),
-            (coverage(size, 16.0, |x, y| mic(x, y, false)), INK),
+            (coverage(size, 16.0, square), LIVE),
+            (coverage(size, 16.0, |x, y| mic16(x, y, false)), INK),
         ]),
         MicState::Muted => compose(size, &[
-            (coverage(size, 16.0, |x, y| rounded_rect(x, y, 0.5, 0.5, 15.0, 15.0, 3.5)), MUTE),
-            (coverage(size, 16.0, |x, y| mic(x, y, true)), WHITE),
+            (coverage(size, 16.0, square), if light_taskbar { MUTE_LIGHT } else { MUTE }),
+            (coverage(size, 16.0, |x, y| mic16(x, y, true)), WHITE),
         ]),
-        MicState::Missing => compose(size, &[
-            (coverage(size, 16.0, |x, y| rounded_rect(x, y, 1.25, 1.25, 13.5, 13.5, 3.0).abs() - 0.75), WARN),
-            (coverage(size, 16.0, |x, y| segment(x, y, 8.0, 4.4, 8.0, 9.0, 0.95).min(((x - 8.0).powi(2) + (y - 11.6).powi(2)).sqrt() - 1.05)), WARN),
-        ]),
+        MicState::Missing => {
+            let amber = if light_taskbar { WARN_LIGHT } else { WARN };
+            compose(size, &[
+                (coverage(size, 16.0, |x, y| rounded_rect(x, y, 1.25, 1.25, 13.5, 13.5, 2.0).abs() - 0.75), amber),
+                (coverage(size, 16.0, question16), amber),
+            ])
+        }
     }
 }
 

@@ -6,12 +6,16 @@
 //! loaded in memory. Mockup styles: label, icon only, bar, frame; red
 //! "MUTED" or green "LIVE".
 //!
+//! It appears and disappears with a 120 ms fade, on the primary screen.
+//!
 //! The window also receives the system events the controller needs: session
 //! lock, resume from sleep, display change.
 
 use std::cell::Cell;
 
 use windows::core::{w, PCWSTR};
+use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
+
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE, WPARAM};
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -28,6 +32,13 @@ const FONT: &[u8] = include_bytes!("../ui/fonts/ArchivoCondensed-ExtraBold.ttf")
 const FONT_FACE: PCWSTR = w!("Archivo Condensed ExtraBold");
 const BORDER: Rgb = [0, 0, 0];
 const OPACITY: u8 = 240; // 94 %
+/// Fade in / out: 8 steps of 15 ms = 120 ms.
+const FADE_TIMER: usize = 1;
+const FADE_TICK_MS: u32 = 15;
+const FADE_STEP: u8 = OPACITY / 8;
+/// Current and target window opacity (UI thread only; atomics for the window procedure).
+static ALPHA: AtomicU8 = AtomicU8::new(0);
+static TARGET: AtomicU8 = AtomicU8::new(0);
 
 #[derive(Debug, Clone, Copy)]
 pub enum SystemEvent {
@@ -62,6 +73,7 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         WM_WTSSESSION_CHANGE if wparam.0 == 0x8 => emit(SystemEvent::Unlock), // WTS_SESSION_UNLOCK
         WM_POWERBROADCAST if wparam.0 == 0x12 => emit(SystemEvent::Resume),   // PBT_APMRESUMEAUTOMATIC
         WM_DISPLAYCHANGE => emit(SystemEvent::DisplayChanged),
+        WM_TIMER if wparam.0 == FADE_TIMER => fade_tick(hwnd),
         WM_SETTINGCHANGE if lparam.0 != 0 && PCWSTR(lparam.0 as *const u16).to_string().is_ok_and(|s| s == "ImmersiveColorSet") => {
             emit(SystemEvent::ThemeChanged)
         }
@@ -190,6 +202,25 @@ unsafe fn text_coverage(text: &str, px_size: i32, spacing: i32) -> (Vec<f32>, i3
 
 // ---------------------------------------------------------------- window
 
+fn blend(alpha: u8) -> BLENDFUNCTION {
+    BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: alpha, AlphaFormat: AC_SRC_ALPHA as u8 }
+}
+
+/// One fade step toward TARGET; hides the window at the end of a fade-out.
+unsafe fn fade_tick(hwnd: HWND) {
+    let (alpha, target) = (ALPHA.load(Relaxed), TARGET.load(Relaxed));
+    let next = if alpha < target { alpha.saturating_add(FADE_STEP).min(target) } else { alpha.saturating_sub(FADE_STEP).max(target) };
+    ALPHA.store(next, Relaxed);
+    // Only the opacity changes: no new bitmap is needed.
+    let _ = UpdateLayeredWindow(hwnd, None, None, None, None, None, COLORREF(0), Some(&blend(next)), ULW_ALPHA);
+    if next == target {
+        let _ = KillTimer(Some(hwnd), FADE_TIMER);
+        if target == 0 {
+            let _ = ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+}
+
 pub struct Overlay {
     hwnd: HWND,
     current: Cell<Option<Badge>>,
@@ -251,25 +282,38 @@ impl Overlay {
         if badge.style == BadgeStyle::None {
             return self.hide();
         }
-        if self.current.get() != Some(badge) {
+        // SAFETY: window created by new(), used on the same thread.
+        let shown = unsafe { IsWindowVisible(self.hwnd).as_bool() };
+        if !shown {
+            ALPHA.store(0, Relaxed); // fade in from transparent
+        }
+        if self.current.get() != Some(badge) || !shown {
             let (canvas, x, y) = render(badge);
             self.push(&canvas, x, y);
             self.current.set(Some(badge));
         }
-        // SAFETY: window created by new(), used on the same thread. Reasserts the
-        // topmost position (a game or another "topmost" window may have come in front).
+        // SAFETY: as above. Reasserts the topmost position (a game or another "topmost"
+        // window may have come in front), without ever activating the badge.
         unsafe {
             let _ = SetWindowPos(self.hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
         }
         self.visible.set(true);
+        self.fade_to(OPACITY);
     }
 
     pub fn hide(&self) {
         if self.visible.replace(false) {
-            // SAFETY: window created by new().
-            unsafe {
-                let _ = ShowWindow(self.hwnd, SW_HIDE);
-            }
+            self.fade_to(0);
+        }
+    }
+
+    fn fade_to(&self, target: u8) {
+        if TARGET.swap(target, Relaxed) == target && ALPHA.load(Relaxed) == target {
+            return;
+        }
+        // SAFETY: timer on our own window; WM_TIMER is handled by wndproc on this thread.
+        unsafe {
+            SetTimer(Some(self.hwnd), FADE_TIMER, FADE_TICK_MS, None);
         }
     }
 
@@ -302,7 +346,7 @@ impl Overlay {
             if let (Ok(bmp), false) = (dib, bits.is_null()) {
                 std::ptr::copy_nonoverlapping(canvas.px.as_ptr(), bits as *mut u8, canvas.px.len());
                 let old = SelectObject(dc, bmp.into());
-                let blend = BLENDFUNCTION { BlendOp: AC_SRC_OVER as u8, BlendFlags: 0, SourceConstantAlpha: OPACITY, AlphaFormat: AC_SRC_ALPHA as u8 };
+                let blend = blend(ALPHA.load(Relaxed));
                 let result = UpdateLayeredWindow(
                     self.hwnd,
                     Some(screen),
@@ -345,6 +389,22 @@ fn draw_text(c: &mut Canvas, cov: &[f32], tw: i32, th: i32, x0: i32, y0: i32, co
 }
 
 /// Draws the badge; returns the canvas and its on-screen position.
+/// Badge image as straight RGBA with its size and screen position (for `ui-snapshot`).
+/// GDI must have the badge font: create the Overlay first.
+pub fn preview(badge: Badge) -> (u32, u32, i32, i32, Vec<u8>) {
+    let (canvas, x, y) = render(badge);
+    let mut rgba = canvas.px;
+    for px in rgba.chunks_exact_mut(4) {
+        let a = px[3] as f32 / 255.0;
+        let k = if a > 0.0 { 1.0 / a } else { 0.0 };
+        let (b, g, r) = (px[0], px[1], px[2]);
+        px[0] = (r as f32 * k).round().min(255.0) as u8;
+        px[1] = (g as f32 * k).round().min(255.0) as u8;
+        px[2] = (b as f32 * k).round().min(255.0) as u8;
+    }
+    (canvas.w as u32, canvas.h as u32, x, y, rgba)
+}
+
 fn render(badge: Badge) -> (Canvas, i32, i32) {
     let s = scale();
     let fill = if badge.live { icon::LIVE } else { icon::MUTE };

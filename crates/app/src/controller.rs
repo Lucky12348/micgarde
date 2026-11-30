@@ -260,7 +260,10 @@ impl Controller {
                 self.audio.detach(); // audio objects may be stale after sleep
                 self.ensure_attached_and_apply();
             }
-            Event::System(SystemEvent::ThemeChanged) => self.apply_theme(),
+            Event::System(SystemEvent::ThemeChanged) => {
+                self.apply_theme();
+                self.refresh();
+            }
             Event::System(SystemEvent::DisplayChanged) => {
                 if let Some(o) = &self.overlay {
                     o.invalidate();
@@ -415,8 +418,13 @@ impl Controller {
 
     /// Applies the theme choice (Windows' app mode for "System"); instant, no restart.
     fn apply_theme(&mut self) {
+        if let Some(tray) = &mut self.tray {
+            tray.set_light_taskbar(theme::taskbar_is_light());
+        }
         if let Some(ui) = self.ui.upgrade() {
-            ui.global::<Theme>().set_dark(theme::is_dark(self.settings.theme));
+            let dark = theme::is_dark(self.settings.theme);
+            ui.global::<Theme>().set_dark(dark);
+            theme::set_menus_dark(dark);
             ui.set_theme_choice(ThemeChoice::ALL.iter().position(|t| *t == self.settings.theme).unwrap_or(0) as i32);
         }
     }
