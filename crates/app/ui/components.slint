@@ -1,0 +1,952 @@
+// MicGarde "Tally" v2 components, with every state of the mockup's "Components and states"
+// board: rest, hover, pressed, disabled. Colors, sizes and timings come from Theme only.
+//
+// `demo` forces a visual state for the snapshot gallery (-1 = real interaction,
+// 0 = rest, 1 = hover, 2 = pressed); the app never sets it.
+
+import { Theme } from "theme.slint";
+
+// ------------------------------------------------------------------ icons (mockup symbols)
+
+// Mic on a 24 grid. kind: 0 = live, 1 = muted (struck through), 2 = not found (hollow, dashed).
+// `cutout` is the color behind the icon, used to cut the strike out of the mic.
+export component MicIcon inherits Rectangle {
+    in property <int> kind;
+    in property <color> ink;
+    in property <color> cutout;
+    property <float> k: self.width / 24px;
+    width: Theme.icon;
+    height: self.width;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 9 5.5 A 3 3 0 0 1 15 5.5 L 15 11 A 3 3 0 0 1 9 11 Z";
+        fill: root.kind == 2 ? transparent : root.ink;
+        stroke: root.kind == 2 ? root.ink : transparent;
+        stroke-width: 2px * root.k;
+    }
+    if root.kind != 2: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 5.5 11 A 6.5 6.5 0 0 0 18.5 11 M 12 17.5 L 12 21 M 8.5 21 L 15.5 21";
+        stroke: root.ink;
+        stroke-width: 2px * root.k;
+        stroke-line-cap: square;
+    }
+    // Not found: dashed stand (pattern sized for the 36 px lamp icon, 3 / 2.4 on the 24 grid).
+    if root.kind == 2: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 5.5 11 A 6.5 6.5 0 0 0 18.5 11 M 12 17.5 L 12 21 M 8.5 21 L 15.5 21";
+        stroke: root.ink;
+        stroke-width: 2px * root.k;
+        stroke-dash-array: [4.5px, 3.6px];
+    }
+    if root.kind == 1: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 3.5 3.5 L 20.5 20.5";
+        stroke: root.cutout;
+        stroke-width: 5px * root.k;
+    }
+    if root.kind == 1: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: "M 3.5 3.5 L 20.5 20.5";
+        stroke: root.ink;
+        stroke-width: 2.2px * root.k;
+        stroke-line-cap: square;
+    }
+}
+
+// 16-grid stroked glyph.
+component Glyph16 inherits Path {
+    in property <length> size: Theme.icon;
+    in property <float> weight: 1.5;
+    width: self.size;
+    height: self.size;
+    viewbox-width: 16;
+    viewbox-height: 16;
+    stroke-width: self.weight * self.size / 16px * 1px;
+    stroke-line-cap: square;
+}
+
+// Chevron; dir: 0 down, 1 up, 2 left (back), 3 right.
+export component Chevron inherits Glyph16 {
+    in property <int> dir;
+    in property <color> color: Theme.text-2;
+    weight: 1.7;
+    stroke: self.color;
+    commands: self.dir == 1 ? "M 4 10 L 8 6 L 12 10" : self.dir == 2 ? "M 10 4 L 6 8 L 10 12" : self.dir == 3 ? "M 6 4 L 10 8 L 6 12" : "M 4 6 L 8 10 L 12 6";
+}
+
+export component CheckGlyph inherits Glyph16 {
+    in property <color> color: Theme.text;
+    weight: 1.8;
+    stroke: self.color;
+    commands: "M 3.5 8.5 L 6.5 11.5 L 12.5 4.5";
+}
+
+export component CloseGlyph inherits Glyph16 {
+    in property <color> color: Theme.text-2;
+    stroke: self.color;
+    stroke-line-cap: butt;
+    commands: "M 4.5 4.5 L 11.5 11.5 M 11.5 4.5 L 4.5 11.5";
+}
+
+export component MinimizeGlyph inherits Glyph16 {
+    in property <color> color: Theme.text-2;
+    weight: 1.4;
+    stroke: self.color;
+    stroke-line-cap: butt;
+    commands: "M 4 8 L 12 8";
+}
+
+export component ExternalGlyph inherits Glyph16 {
+    in property <color> color: Theme.text-2;
+    stroke: self.color;
+    stroke-line-cap: butt;
+    commands: "M 6 4 L 12 4 L 12 10 M 12 4 L 4.5 11.5";
+}
+
+export component ShieldGlyph inherits Path {
+    in property <length> size: Theme.icon;
+    in property <color> color: Theme.on-ctl;
+    width: self.size;
+    height: self.size;
+    viewbox-width: 16;
+    viewbox-height: 16;
+    fill: self.color;
+    commands: "M 8 1.5 L 13.5 3.5 L 13.5 7.5 C 13.5 10.9 11.2 13.4 8 14.5 C 4.8 13.4 2.5 10.9 2.5 7.5 L 2.5 3.5 Z";
+}
+
+export component WarnGlyph inherits Rectangle {
+    in property <length> size: Theme.icon;
+    in property <color> ink: Theme.warn;
+    width: self.size;
+    height: self.size;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.ink;
+        stroke-width: 1.5px * root.size / 16px;
+        stroke-line-join: round;
+        commands: "M 8 2.2 L 14.2 13.5 L 1.8 13.5 Z M 8 6.5 L 8 9.7";
+    }
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        fill: root.ink;
+        commands: "M 7.2 10.9 L 8.8 10.9 L 8.8 12.5 L 7.2 12.5 Z";
+    }
+}
+
+// ------------------------------------------------------------------ text styles
+
+export component Body inherits Text {
+    font-size: Theme.fs-14;
+    color: Theme.text;
+    vertical-alignment: center;
+}
+
+// Helps, descriptions, inline labels: 13 / 18.
+export component Small inherits Text {
+    font-size: Theme.fs-13;
+    color: Theme.text-2;
+    vertical-alignment: center;
+}
+
+// Values, keys, technical info, ticks.
+export component Mono inherits Text {
+    font-family: Theme.font-mono;
+    font-size: Theme.fs-12;
+    color: Theme.text-3;
+    vertical-alignment: center;
+}
+
+// Section title: Archivo SemiCondensed 17 / 22 bold, with a rule running to the edge.
+export component SectionTitle inherits Rectangle {
+    in property <string> text;
+    in property <bool> rule: true;
+    height: Theme.lh-22;
+    HorizontalLayout {
+        spacing: Theme.sp-12;
+        label := Text {
+            text: root.text;
+            font-family: Theme.font-title;
+            font-size: Theme.fs-17;
+            font-weight: Theme.w-bold;
+            color: Theme.text;
+            vertical-alignment: center;
+            horizontal-stretch: 0;
+        }
+        if root.rule: Rectangle {
+            horizontal-stretch: 1;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: Theme.line-w;
+                background: Theme.line;
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ buttons
+
+// kind: 0 primary, 1 secondary, 2 ghost (discreet).
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <int> kind;
+    in property <bool> enabled: true;
+    in property <bool> shield; // administrator action
+    in property <int> demo: -1;
+    callback clicked();
+    property <bool> hovered: root.demo == 1 || (root.demo < 0 && touch.has-hover);
+    property <bool> down: root.demo == 2 || (root.demo < 0 && touch.pressed);
+    height: Theme.button-h;
+    min-width: layout.min-width;
+    border-radius: Theme.r-3;
+    border-width: root.kind == 1 ? Theme.line-w : 0;
+    border-color: !root.enabled ? Theme.line : Theme.line-strong;
+    background: root.kind == 0
+        ? (!root.enabled ? Theme.surface-3 : root.down ? Theme.ctl-press : root.hovered ? Theme.ctl-hover : Theme.ctl)
+        : (!root.enabled ? transparent : root.down ? Theme.surface-3 : root.hovered ? Theme.surface-2 : transparent);
+    animate background { duration: Theme.t-color; }
+    property <color> ink: !root.enabled ? Theme.text-dis
+        : root.kind == 0 ? Theme.on-ctl
+        : root.kind == 2 && !root.hovered ? Theme.text-2 : Theme.text;
+    layout := HorizontalLayout {
+        padding-left: Theme.sp-16;
+        padding-right: Theme.sp-16;
+        spacing: Theme.sp-8;
+        alignment: center;
+        if root.shield: ShieldGlyph { color: root.ink; y: (parent.height - self.height) / 2; }
+        Text {
+            text: root.text;
+            font-size: Theme.fs-14;
+            font-weight: Theme.w-bold;
+            color: root.ink;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Square icon button (back arrow).
+export component IconButton inherits Rectangle {
+    in property <int> demo: -1;
+    callback clicked();
+    width: Theme.icon-button;
+    height: Theme.icon-button;
+    border-radius: Theme.r-3;
+    background: root.demo == 2 || (root.demo < 0 && touch.pressed) ? Theme.surface-3
+        : root.demo == 1 || (root.demo < 0 && touch.has-hover) ? Theme.surface-2 : transparent;
+    Chevron { dir: 2; color: touch.has-hover ? Theme.text : Theme.text-2; }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// ------------------------------------------------------------------ switch (44 × 24, square knob)
+
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    // Hover / press come from the whole row when the switch sits in a SwitchRow.
+    in property <bool> row-hover;
+    in property <bool> row-down;
+    in property <int> demo: -1;
+    callback toggled(bool);
+    property <bool> hovered: root.demo == 1 || (root.demo < 0 && root.enabled && (root.row-hover || touch.has-hover));
+    property <bool> down: root.demo == 2 || (root.demo < 0 && root.enabled && (root.row-down || touch.pressed));
+    width: Theme.switch-w;
+    height: Theme.switch-h;
+    border-radius: Theme.r-3;
+    border-width: Theme.line-w;
+    border-color: root.on ? Theme.ctl : root.hovered ? Theme.text-2 : Theme.line-strong;
+    background: root.on ? (root.hovered ? Theme.ctl-hover : Theme.ctl) : Theme.surface-3;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    animate background, border-color { duration: Theme.t-color; }
+    knob := Rectangle {
+        property <length> inset: (root.height - Theme.switch-knob) / 2;
+        width: root.down ? Theme.switch-knob-pressed : Theme.switch-knob;
+        height: Theme.switch-knob;
+        y: self.inset;
+        x: root.on ? root.width - self.inset - self.width : self.inset;
+        border-radius: Theme.r-2;
+        background: root.on ? Theme.on-ctl : Theme.text-2;
+        animate x, width { duration: Theme.t-switch; easing: ease-out; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.toggled(!root.on); }
+    }
+}
+
+// 44 px settings row: label (+ optional help) and a switch; the whole row is clickable.
+export component SwitchRow inherits Rectangle {
+    in property <string> text;
+    in property <string> help;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+    min-height: Theme.row-h;
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.toggled(!root.on); }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp-16;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Body { text: root.text; wrap: word-wrap; }
+            if root.help != "": Small { text: root.help; color: Theme.text-3; wrap: word-wrap; }
+        }
+        Switch {
+            y: (parent.height - self.height) / 2;
+            on: root.on;
+            enabled: root.enabled;
+            row-hover: touch.has-hover;
+            row-down: touch.pressed;
+            toggled(v) => { root.toggled(v); }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ segmented control
+
+export component Segmented inherits Rectangle {
+    in property <[string]> items;
+    in property <int> selected;
+    in property <bool> enabled: true;
+    in property <int> demo-hover: -1; // gallery: segment shown as hovered
+    in property <int> demo-press: -1; // gallery: segment shown as pressed
+    callback select(int);
+    height: Theme.segmented-h;
+    min-width: row.min-width;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    row := HorizontalLayout {
+        for item[i] in root.items: Rectangle {
+            property <bool> on: i == root.selected;
+            property <bool> hovered: i == root.demo-hover || (touch.has-hover && root.enabled);
+            property <bool> down: i == root.demo-press || (touch.pressed && root.enabled);
+            min-width: label.preferred-width + 2 * Theme.sp-12;
+            horizontal-stretch: 0;
+            border-top-left-radius: i == 0 ? Theme.r-3 : 0;
+            border-bottom-left-radius: i == 0 ? Theme.r-3 : 0;
+            border-top-right-radius: i == root.items.length - 1 ? Theme.r-3 : 0;
+            border-bottom-right-radius: i == root.items.length - 1 ? Theme.r-3 : 0;
+            background: self.on ? Theme.ctl : self.down ? Theme.surface-3 : self.hovered ? Theme.surface-2 : transparent;
+            animate background { duration: Theme.t-color; }
+            if i > 0: Rectangle { x: 0; width: Theme.line-w; background: Theme.line-strong; }
+            label := Text {
+                text: item;
+                font-size: Theme.fs-13;
+                font-weight: parent.on ? Theme.w-bold : Theme.w-regular;
+                color: parent.on ? Theme.on-ctl : parent.hovered || parent.down ? Theme.text : Theme.text-2;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            touch := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: root.enabled ? pointer : default;
+                clicked => { root.select(i); }
+            }
+        }
+    }
+    // Outline drawn last so it stays crisp over the selected segment.
+    Rectangle {
+        border-radius: Theme.r-3;
+        border-width: Theme.line-w;
+        border-color: Theme.line-strong;
+    }
+}
+
+// ------------------------------------------------------------------ fader (11 steps)
+
+export component Fader inherits Rectangle {
+    in property <int> step; // 0 … steps - 1
+    in property <int> steps: 11;
+    in property <bool> enabled: true;
+    in property <int> demo: -1;
+    callback changed(int);
+    callback released();
+    property <float> pos: root.step / (root.steps - 1);
+    property <bool> hovered: root.demo == 1 || (root.demo < 0 && touch.has-hover);
+    property <bool> down: root.demo == 2 || (root.demo < 0 && touch.pressed);
+    height: Theme.fader-h;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    function step-at(x: length) -> int {
+        return clamp(round(x / root.width * (root.steps - 1)), 0, root.steps - 1);
+    }
+    // rail
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: Theme.fader-rail;
+        border-radius: Theme.r-1;
+        background: Theme.surface-3;
+        Rectangle {
+            x: 0;
+            width: root.width * root.pos;
+            border-radius: Theme.r-1;
+            background: root.enabled ? Theme.ctl : Theme.text-2;
+        }
+    }
+    // pressed: 1 px outline at 2 px
+    if root.down: Rectangle {
+        width: Theme.fader-knob-w + 6px;
+        height: Theme.fader-knob-h + 6px;
+        x: root.width * root.pos - self.width / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.r-3;
+        border-width: Theme.line-w;
+        border-color: Theme.ctl;
+    }
+    knob := Rectangle {
+        width: Theme.fader-knob-w;
+        height: root.hovered && !root.down ? Theme.fader-knob-h-hover : Theme.fader-knob-h;
+        x: root.width * root.pos - self.width / 2;
+        y: (root.height - self.height) / 2;
+        border-radius: Theme.r-2;
+        background: !root.enabled ? Theme.text-2 : root.down ? Theme.ctl-press : root.hovered ? Theme.ctl-hover : Theme.ctl;
+        animate background { duration: Theme.t-color; }
+        Rectangle {
+            x: Theme.sp-2;
+            width: parent.width - 2 * Theme.sp-2;
+            height: Theme.sp-2;
+            y: (parent.height - self.height) / 2;
+            background: Theme.on-ctl;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.changed(root.step-at(self.mouse-x));
+                focus.focus();
+            }
+            if e.kind == PointerEventKind.up { root.released(); }
+        }
+        moved => {
+            if self.pressed { root.changed(root.step-at(self.mouse-x)); }
+        }
+        scroll-event(e) => {
+            root.changed(clamp(root.step + (e.delta-y > 0 ? 1 : -1), 0, root.steps - 1));
+            root.released();
+            accept
+        }
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow || e.text == Key.DownArrow {
+                root.changed(max(root.step - 1, 0));
+                root.released();
+                return accept;
+            }
+            if e.text == Key.RightArrow || e.text == Key.UpArrow {
+                root.changed(min(root.step + 1, root.steps - 1));
+                root.released();
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// Tick labels under the fader, spread edge to edge.
+export component Ticks inherits Rectangle {
+    in property <[string]> labels;
+    height: Theme.lh-16;
+    for label[i] in root.labels: Mono {
+        property <float> t: i / max(1, root.labels.length - 1);
+        text: label;
+        x: clamp(root.width * self.t - self.preferred-width / 2, -3px, root.width - self.preferred-width + 3px);
+        width: self.preferred-width;
+    }
+}
+
+// ------------------------------------------------------------------ segmented meter
+
+export component Meter inherits Rectangle {
+    in property <float> level; // 0 … 1 on the -60 … 0 dBFS scale
+    in property <bool> clean;
+    in property <bool> off;
+    property <int> count: floor((self.width + Theme.segment-gap) / (Theme.segment + Theme.segment-gap));
+    property <int> lit: root.off ? 0 : floor(root.level * root.count + 0.5);
+    property <int> hot-from: ceil(root.count * 57 / 60); // above -3 dB
+    height: Theme.meter-h;
+    opacity: root.off ? Theme.meter-off-opacity : 1;
+    for i in root.count: Rectangle {
+        x: i * (Theme.segment + Theme.segment-gap);
+        width: Theme.segment;
+        background: i >= root.lit ? Theme.seg-off
+            : i >= root.hot-from ? Theme.seg-hot
+            : root.clean ? Theme.seg-clean : Theme.seg-raw;
+    }
+}
+
+// ------------------------------------------------------------------ keys
+
+// Key cap: mono 12, 3 px bottom border.
+export component KeyCap inherits Rectangle {
+    in property <string> text;
+    height: Theme.kbd-h;
+    width: label.preferred-width + 14px;
+    border-radius: Theme.r-2;
+    background: Theme.line-strong; // bottom 3 px border
+    Rectangle {
+        x: Theme.line-w;
+        y: Theme.line-w;
+        width: parent.width - 2 * Theme.line-w;
+        height: parent.height - Theme.line-w - 3px;
+        border-radius: Theme.r-2;
+        background: Theme.surface-2;
+    }
+    label := Text {
+        y: 0;
+        height: parent.height - 2px;
+        text: root.text;
+        font-family: Theme.font-mono;
+        font-size: Theme.fs-12;
+        font-weight: Theme.w-medium;
+        color: Theme.text;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+    }
+}
+
+// Dashed outline (capture state, unplugged mic collar uses its own circle).
+export component DashedBox inherits Path {
+    in property <color> color;
+    stroke: self.color;
+    stroke-width: Theme.line-w;
+    stroke-dash-array: [4px, 3px];
+    viewbox-width: self.width / 1px;
+    viewbox-height: self.height / 1px;
+    commands: "M 0.5 0.5 L " + (self.width / 1px - 0.5) + " 0.5 L " + (self.width / 1px - 0.5) + " " + (self.height / 1px - 0.5)
+        + " L 0.5 " + (self.height / 1px - 0.5) + " Z";
+}
+
+// Shortcut field: keys, capture in progress ("Press a key…") or disabled.
+export component KeyField inherits Rectangle {
+    in property <[string]> keys;
+    in property <bool> capturing;
+    in property <int> demo: -1;
+    callback clicked();
+    property <bool> hovered: root.demo == 1 || (root.demo < 0 && touch.has-hover);
+    property <bool> blink-on: mod(animation-tick(), Theme.t-blink) < Theme.t-blink / 2;
+    height: Theme.key-h;
+    min-width: max(Theme.key-min-w, row.min-width);
+    border-radius: Theme.r-3;
+    border-width: root.capturing ? 0 : Theme.line-w;
+    border-color: root.hovered ? Theme.line-strong : Theme.line;
+    background: root.capturing ? Theme.bg : root.keys.length == 0 ? transparent : root.hovered ? Theme.surface-2 : Theme.surface;
+    animate background { duration: Theme.t-color; }
+    if root.capturing: DashedBox { width: 100%; height: 100%; color: Theme.ctl; }
+    row := HorizontalLayout {
+        padding-left: Theme.sp-8;
+        padding-right: Theme.sp-8;
+        spacing: Theme.sp-6;
+        alignment: start;
+        if root.capturing: Rectangle {
+            width: Theme.tab-mark;
+            height: Theme.tab-mark;
+            y: (parent.height - self.height) / 2;
+            background: root.blink-on ? Theme.ctl : transparent;
+        }
+        if root.capturing: Small { text: @tr("Press a key…"); color: Theme.text; }
+        if !root.capturing && root.keys.length == 0: Small { text: @tr("Disabled"); color: Theme.text-dis; }
+        if !root.capturing: HorizontalLayout {
+            spacing: Theme.sp-6;
+            for key[i] in root.keys: HorizontalLayout {
+                spacing: Theme.sp-6;
+                if i > 0: Mono { text: "+"; }
+                KeyCap { text: key; y: (parent.height - self.height) / 2; }
+            }
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// ------------------------------------------------------------------ lamp button
+
+// Round lamp with a 2 px collar. state: 0 live, 1 muted, 2 not found (dashed, hollow).
+export component LampButton inherits Rectangle {
+    in property <int> state;
+    in property <bool> hovered;
+    in property <bool> down;
+    in property <length> collar: Theme.collar;
+    in property <length> lamp: Theme.lamp;
+    in property <length> lamp-pressed: Theme.lamp-pressed;
+    in property <length> icon: Theme.lamp-icon;
+    in property <bool> show-icon: true;
+    width: self.collar;
+    height: self.collar;
+    // collar
+    if root.state != 2: Rectangle {
+        border-radius: self.width / 2;
+        border-width: 2px;
+        border-color: root.hovered ? Theme.text : Theme.line-strong;
+        animate border-color { duration: Theme.t-color; }
+    }
+    if root.state == 2: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: root.collar / 1px;
+        viewbox-height: root.collar / 1px;
+        property <float> r: root.collar / 1px / 2 - 1;
+        property <float> c: root.collar / 1px / 2;
+        commands: "M " + (self.c - self.r) + " " + self.c + " A " + self.r + " " + self.r + " 0 1 1 " + (self.c + self.r) + " " + self.c
+            + " A " + self.r + " " + self.r + " 0 1 1 " + (self.c - self.r) + " " + self.c;
+        stroke: Theme.warn;
+        stroke-width: 2px;
+        stroke-dash-array: [5px, 4px];
+    }
+    lamp := Rectangle {
+        width: root.down && root.state != 2 ? root.lamp-pressed : root.lamp;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: root.state == 0 ? Theme.live : root.state == 1 ? Theme.mute : transparent;
+        animate width { duration: Theme.t-press; }
+        animate background { duration: Theme.t-color; }
+        if root.show-icon: MicIcon {
+            width: root.icon;
+            kind: root.state;
+            ink: root.state == 0 ? Theme.on-live : root.state == 1 ? Theme.on-mute : Theme.warn;
+            cutout: root.state == 1 ? Theme.mute : Theme.bg;
+        }
+    }
+}
+
+// ------------------------------------------------------------------ radio
+
+export component Radio inherits Rectangle {
+    in property <bool> on;
+    width: Theme.radio;
+    height: Theme.radio;
+    border-radius: self.width / 2;
+    border-width: 1.5px;
+    border-color: root.on ? Theme.ctl : Theme.line-strong;
+    animate border-color { duration: Theme.t-color; }
+    if root.on: Rectangle {
+        width: Theme.radio-dot;
+        height: Theme.radio-dot;
+        border-radius: self.width / 2;
+        background: Theme.ctl;
+    }
+}
+
+// 48 px radio row: radio, label + help, optional preview on the right.
+export component RadioRow inherits Rectangle {
+    in property <string> text;
+    in property <string> help;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <bool> last;
+    callback clicked();
+    height: Theme.radio-row-h;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        spacing: Theme.sp-12;
+        Radio { on: root.on; y: (parent.height - self.height) / 2; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Body { text: root.text; font-weight: root.on ? Theme.w-bold : Theme.w-regular; overflow: elide; }
+            if root.help != "": Small { text: root.help; color: Theme.text-3; overflow: elide; }
+        }
+        @children
+    }
+    if !root.last: Rectangle { y: parent.height - self.height; height: Theme.line-w; background: Theme.line; }
+}
+
+// ------------------------------------------------------------------ dropdown
+
+export component Tooltip inherits Rectangle {
+    in property <string> text;
+    width: min(Theme.tooltip-max-w, label.preferred-width + 2 * Theme.sp-8);
+    height: label.preferred-height + 2 * Theme.sp-4;
+    border-radius: Theme.r-2;
+    border-width: Theme.line-w;
+    border-color: Theme.line-strong;
+    background: Theme.surface-2;
+    label := Small {
+        x: Theme.sp-8;
+        width: parent.width - 2 * Theme.sp-8;
+        text: root.text;
+        color: Theme.text;
+        wrap: word-wrap;
+    }
+}
+
+// Dropdown with an inline label ("Mic"); long names are cut with an ellipsis and shown in
+// full in a tooltip. warn: the chosen device is unplugged (amber border + word).
+export component Dropdown inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <[string]> items;
+    in property <int> selected: -1;
+    in property <bool> enabled: true;
+    in property <string> warn-tag;
+    in property <int> demo: -1; // 1 hover, 2 open
+    callback select(int);
+    property <bool> hovered: root.demo == 1 || (root.demo < 0 && touch.has-hover);
+    property <bool> open: root.demo == 2;
+    property <bool> elided: value-text.preferred-width > value-text.width;
+    property <bool> tip: false;
+    height: Theme.select-h;
+    border-radius: Theme.r-3;
+    border-width: Theme.line-w;
+    border-color: root.warn-tag != "" ? Theme.warn : root.open ? Theme.ctl : root.hovered && root.enabled ? Theme.line-strong : Theme.line;
+    background: !root.enabled ? transparent : root.hovered ? Theme.surface-2 : Theme.surface;
+    animate background, border-color { duration: Theme.t-color; }
+    HorizontalLayout {
+        padding-left: Theme.sp-12;
+        padding-right: Theme.sp-12;
+        spacing: Theme.sp-12;
+        if root.label != "": Small { text: root.label; color: Theme.text-3; horizontal-stretch: 0; }
+        value-text := Body {
+            text: root.value;
+            color: root.enabled ? Theme.text : Theme.text-dis;
+            overflow: elide;
+            horizontal-stretch: 1;
+            min-width: 0;
+        }
+        if root.warn-tag != "": Mono { text: root.warn-tag; color: Theme.warn-ink; horizontal-stretch: 0; }
+        Chevron { dir: root.open ? 1 : 0; y: (parent.height - self.height) / 2; }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            root.tip = false;
+            popup.show();
+        }
+    }
+    Timer {
+        interval: Theme.t-tooltip;
+        running: touch.has-hover && root.elided && !root.tip;
+        triggered => { root.tip = true; }
+    }
+    if root.tip && touch.has-hover: Tooltip {
+        x: 0;
+        y: root.height + Theme.sp-4;
+        text: root.value;
+    }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + Theme.sp-4;
+        width: root.width;
+        close-policy: close-on-click;
+        Rectangle {
+            border-radius: Theme.r-3;
+            border-width: Theme.line-w;
+            border-color: Theme.line-strong;
+            background: Theme.surface;
+        }
+        list := VerticalLayout {
+            padding: Theme.sp-4;
+            for item[i] in root.items: Rectangle {
+                property <bool> long: name.preferred-width > name.width;
+                height: Theme.menu-item-h;
+                border-radius: Theme.r-2;
+                background: item-touch.has-hover ? Theme.surface-2 : transparent;
+                HorizontalLayout {
+                    padding-left: Theme.sp-8;
+                    padding-right: Theme.sp-8;
+                    spacing: Theme.sp-8;
+                    Rectangle {
+                        width: Theme.icon;
+                        if i == root.selected: CheckGlyph { color: Theme.text; }
+                    }
+                    name := Body { text: item; overflow: elide; horizontal-stretch: 1; min-width: 0; }
+                }
+                item-touch := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.select(i); }
+                }
+                // full name of a long item, over the next row
+                if self.long && item-touch.has-hover: Tooltip {
+                    x: Theme.sp-8 + Theme.icon + Theme.sp-8;
+                    y: i == root.items.length - 1 ? -self.height - Theme.sp-2 : parent.height + Theme.sp-2;
+                    text: item;
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ misc
+
+// Technical status line: square dot (filled = active, hollow = waiting) + mono text.
+export component TechLine inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> active;
+    in property <bool> show-dot: true;
+    spacing: Theme.sp-8;
+    if root.show-dot: Rectangle {
+        width: Theme.tab-mark;
+        height: Theme.tab-mark;
+        y: (parent.height - self.height) / 2;
+        background: root.active ? Theme.seg-clean : transparent;
+        border-width: root.active ? 0 : Theme.line-w;
+        border-color: Theme.text-3;
+    }
+    Mono { text: root.text; wrap: word-wrap; horizontal-stretch: 1; }
+}
+
+// Warning / error notice with its icon (kind 0 warning, 1 error).
+export component Notice inherits HorizontalLayout {
+    in property <string> text;
+    in property <int> kind;
+    spacing: Theme.sp-8;
+    alignment: start;
+    WarnGlyph { ink: root.kind == 1 ? Theme.mute-ink : Theme.warn; y: 1px; }
+    Small { text: root.text; wrap: word-wrap; horizontal-stretch: 1; vertical-alignment: top; }
+}
+
+// Indeterminate segmented progress bar.
+export component Progress inherits Rectangle {
+    property <length> step: Theme.segment + Theme.segment-gap;
+    property <length> run: 12 * self.step;
+    property <int> phase: floor(mod(animation-tick(), Theme.t-progress) / Theme.t-progress * 14);
+    height: 6px;
+    clip: true;
+    for i in floor(self.width / self.step) + 1: Rectangle {
+        x: i * root.step;
+        width: Theme.segment;
+        background: Theme.seg-off;
+    }
+    for i in 12: Rectangle {
+        x: -root.run + root.phase * (root.width + root.run) / 14 + floor(i) * root.step;
+        width: Theme.segment;
+        background: Theme.ctl;
+    }
+}
+
+// Settings navigation row: label, current value and a right chevron.
+export component NavRow inherits Rectangle {
+    in property <string> text;
+    in property <string> value;
+    callback clicked();
+    min-height: Theme.row-h;
+    background: touch.has-hover ? Theme.surface : transparent;
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    HorizontalLayout {
+        spacing: Theme.sp-16;
+        Body { text: root.text; horizontal-stretch: 1; overflow: elide; }
+        HorizontalLayout {
+            spacing: Theme.sp-8;
+            horizontal-stretch: 0;
+            Small { text: root.value; }
+            Chevron { dir: 3; y: (parent.height - self.height) / 2; }
+        }
+    }
+}
+
+// Window tab with its square indicator (lit in front of the active tab).
+export component Tab inherits Rectangle {
+    in property <string> text;
+    in property <bool> active;
+    callback clicked();
+    width: row.preferred-width;
+    row := HorizontalLayout {
+        spacing: Theme.sp-8;
+        Rectangle {
+            width: Theme.tab-mark;
+            height: Theme.tab-mark;
+            y: (parent.height - self.height) / 2;
+            background: root.active ? Theme.ctl : transparent;
+            border-width: Theme.line-w;
+            border-color: root.active ? Theme.ctl : Theme.text-3;
+        }
+        Text {
+            text: root.text;
+            font-size: Theme.fs-15;
+            font-weight: root.active ? Theme.w-bold : Theme.w-regular;
+            color: root.active || touch.has-hover ? Theme.text : Theme.text-2;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Badge style preview (60 × 34 screen thumbnail). style: 0 none … 4 frame.
+export component BadgePreview inherits Rectangle {
+    in property <int> style;
+    width: Theme.preview-w;
+    height: Theme.preview-h;
+    border-radius: Theme.r-2;
+    border-width: Theme.line-w;
+    border-color: Theme.line-strong;
+    background: Theme.surface;
+    clip: true;
+    if root.style == 0: Mono { text: "—"; horizontal-alignment: center; }
+    if root.style == 1: Rectangle { x: parent.width - 4px - self.width; y: 4px; width: 20px; height: 6px; background: Theme.mute; }
+    if root.style == 2: Rectangle { x: parent.width - 4px - self.width; y: 4px; width: 7px; height: 7px; background: Theme.mute; }
+    if root.style == 3: Rectangle { x: 0; y: 0; height: 2px; background: Theme.mute; }
+    if root.style == 3: Rectangle { x: 23px; y: 0; width: 14px; height: 5px; background: Theme.mute; }
+    if root.style == 4: Rectangle { border-width: 2px; border-color: Theme.mute; border-radius: Theme.r-2; }
+}
+
+// Six-position picker (4 corners, top center, bottom center), 120 × 64.
+// allowed: bit i set = position i applies to the current style.
+export component PositionPicker inherits Rectangle {
+    in property <int> selected;
+    in property <int> allowed: 63;
+    in property <bool> enabled: true;
+    callback select(int);
+    width: 120px;
+    height: 64px;
+    border-radius: Theme.r-3;
+    border-width: Theme.line-w;
+    border-color: Theme.line-strong;
+    background: Theme.bg;
+    for i in 6: Rectangle {
+        property <bool> usable: root.enabled && mod(floor(root.allowed / pow(2, i)), 2) == 1;
+        property <bool> on: root.enabled && i == root.selected;
+        x: 1px + mod(i, 3) * (root.width - 2px - 28px) / 2;
+        y: 1px + floor(i / 3) * (root.height - 2px - 28px);
+        width: 28px;
+        height: 28px;
+        opacity: self.usable || !root.enabled ? 1 : Theme.disabled-opacity;
+        Rectangle {
+            width: parent.on ? 16px : 12px;
+            height: parent.on ? 8px : 6px;
+            background: parent.on ? Theme.mute : cell.has-hover && parent.usable ? Theme.surface-3 : transparent;
+            border-width: Theme.line-w;
+            border-color: parent.on ? Theme.mute : Theme.line-strong;
+        }
+        cell := TouchArea {
+            enabled: parent.usable;
+            mouse-cursor: parent.usable ? pointer : default;
+            clicked => { root.select(i); }
+        }
+    }
+}

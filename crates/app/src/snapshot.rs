@@ -7,7 +7,7 @@ use std::path::Path;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use crate::{MainWindow, Theme};
+use crate::{Gallery, MainWindow, Theme};
 
 type Setup = fn(&MainWindow);
 
@@ -79,6 +79,16 @@ fn write_png(path: &Path, buffer: &slint::SharedPixelBuffer<slint::Rgba8Pixel>) 
 pub fn run(dir: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     for dark in [true, false] {
+        let gallery = Gallery::new().map_err(|e| e.to_string())?;
+        gallery.global::<Theme>().set_dark(dark);
+        gallery.window().set_position(slint::PhysicalPosition::new(-20_000, -20_000));
+        gallery.show().map_err(|e| e.to_string())?;
+        let shot = gallery.window().take_snapshot().map_err(|e| e.to_string())?;
+        let _ = gallery.hide();
+        let file = dir.join(format!("components-{}.png", if dark { "dark" } else { "light" }));
+        write_png(&file, &shot)?;
+        println!("{}", file.display());
+
         for (name, setup) in SCENES {
             let ui = MainWindow::new().map_err(|e| e.to_string())?;
             ui.global::<Theme>().set_dark(dark);

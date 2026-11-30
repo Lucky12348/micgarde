@@ -8,7 +8,9 @@
 | [windows-rs](https://github.com/microsoft/windows-rs) | Windows API | MIT / Apache-2.0 |
 | [tray-icon](https://github.com/tauri-apps/tray-icon) | Notification area icon | MIT / Apache-2.0 |
 | [serde](https://serde.rs), serde_json | Settings | MIT / Apache-2.0 |
-| [IBM Plex](https://github.com/IBM/plex) (Sans, Sans Condensed, Mono) | Embedded fonts | SIL Open Font License 1.1 (`crates/app/ui/fonts/OFL.txt`) |
+| [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) (Regular, Bold) | Embedded UI font | SIL Open Font License 1.1 (`crates/app/ui/fonts/OFL-AtkinsonHyperlegibleNext.txt`) |
+| [Atkinson Hyperlegible Mono](https://github.com/googlefonts/atkinson-hyperlegible-next-mono) (Regular, Medium) | Embedded mono font | SIL Open Font License 1.1 (`crates/app/ui/fonts/OFL-AtkinsonHyperlegibleMono.txt`) |
+| [Archivo](https://github.com/Omnibus-Type/Archivo) (Condensed ExtraBold, SemiCondensed Bold) | Embedded display font (state, titles, badge) | SIL Open Font License 1.1 (`crates/app/ui/fonts/OFL-Archivo.txt`) |
 
 MicGarde uses Slint under its royalty-free license for desktop applications, which requires
 a visible attribution: it appears in the window footer and in the README.

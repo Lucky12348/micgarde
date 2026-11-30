@@ -1,0 +1,141 @@
+// "Components and states" board of the mockup, rendered by `MicGarde.exe ui-snapshot`.
+// Not shown by the app itself.
+
+import { Theme } from "theme.slint";
+import {
+    Button, Switch, Segmented, Fader, Ticks, Dropdown, Meter, KeyField, LampButton, Radio, Mono,
+    SectionTitle, Small, MicIcon, Progress, Notice, TechLine,
+} from "components.slint";
+
+component Cell inherits Rectangle {
+    width: 160px;
+    height: 44px;
+}
+
+component Head inherits Mono {
+    width: 160px;
+}
+
+export component Gallery inherits Window {
+    width: 900px;
+    height: 860px;
+    background: Theme.bg;
+    default-font-family: Theme.font-ui;
+    default-font-size: Theme.fs-14;
+    VerticalLayout {
+        padding: Theme.sp-24;
+        spacing: Theme.sp-16;
+        SectionTitle { text: "Components and states"; }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Rectangle { width: 150px; }
+            Head { text: "rest"; }
+            Head { text: "hover"; }
+            Head { text: "pressed"; }
+            Head { text: "disabled"; }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Primary button"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { Button { x: 0; text: "Install"; kind: 0; shield: true; demo: 0; } }
+            Cell { Button { x: 0; text: "Install"; kind: 0; shield: true; demo: 1; } }
+            Cell { Button { x: 0; text: "Install"; kind: 0; shield: true; demo: 2; } }
+            Cell { Button { x: 0; text: "Install"; kind: 0; shield: true; enabled: false; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Secondary / ghost"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { Button { x: 0; text: "Retry"; kind: 1; demo: 0; } }
+            Cell { Button { x: 0; text: "Retry"; kind: 1; demo: 1; } }
+            Cell { Button { x: 0; text: "Retry"; kind: 1; demo: 2; } }
+            Cell { Button { x: 0; text: "Later"; kind: 2; demo: 1; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Switch off"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { Switch { x: 0; demo: 0; } }
+            Cell { Switch { x: 0; demo: 1; } }
+            Cell { Switch { x: 0; demo: 2; } }
+            Cell { Switch { x: 0; enabled: false; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Switch on"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { Switch { x: 0; on: true; demo: 0; } }
+            Cell { Switch { x: 0; on: true; demo: 1; } }
+            Cell { Switch { x: 0; on: true; demo: 2; } }
+            Cell { Switch { x: 0; on: true; enabled: false; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Segmented"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { Segmented { x: 0; items: ["Dark", "Light"]; } }
+            Cell { Segmented { x: 0; items: ["Dark", "Light"]; demo-hover: 1; } }
+            Cell { Segmented { x: 0; items: ["Dark", "Light"]; demo-press: 1; } }
+            Cell { Segmented { x: 0; items: ["Dark", "Light"]; enabled: false; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Fader"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { Fader { x: 0; width: 150px; step: 4; demo: 0; } }
+            Cell { Fader { x: 0; width: 150px; step: 4; demo: 1; } }
+            Cell { Fader { x: 0; width: 150px; step: 4; demo: 2; } }
+            Cell { Fader { x: 0; width: 150px; step: 4; enabled: false; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Dropdown"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { Dropdown { x: 0; width: 150px; height: 36px; value: "Microphone (3- USB MICROPHONE)"; demo: 0; } }
+            Cell { Dropdown { x: 0; width: 150px; height: 36px; value: "Microphone (3- USB MICROPHONE)"; demo: 1; } }
+            Cell { Dropdown { x: 0; width: 150px; height: 36px; value: "Microphone (3- USB MICROPHONE)"; demo: 2; } }
+            Cell { Dropdown { x: 0; width: 150px; height: 36px; value: "No mic"; enabled: false; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            Small { text: "Shortcut field"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { KeyField { x: 0; keys: ["CTRL", "F2"]; demo: 0; } }
+            Cell { KeyField { x: 0; keys: ["CTRL", "F2"]; demo: 1; } }
+            Cell { KeyField { x: 0; capturing: true; } }
+            Cell { KeyField { x: 0; keys: []; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-12;
+            height: 60px;
+            Small { text: "Lamp button"; width: 150px; font-weight: Theme.w-bold; }
+            Cell { height: 60px; LampButton { x: 0; collar: 56px; lamp: 44px; lamp-pressed: 40px; show-icon: false; } }
+            Cell { height: 60px; LampButton { x: 0; collar: 56px; lamp: 44px; lamp-pressed: 40px; show-icon: false; hovered: true; } }
+            Cell { height: 60px; LampButton { x: 0; collar: 56px; lamp: 44px; lamp-pressed: 40px; show-icon: false; down: true; } }
+            Cell { height: 60px; LampButton { x: 0; collar: 56px; lamp: 44px; lamp-pressed: 40px; show-icon: false; state: 2; } }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-24;
+            height: 72px;
+            Small { text: "Radio · icons · meters"; width: 150px; font-weight: Theme.w-bold; }
+            Radio { y: 0; }
+            Radio { y: 0; on: true; }
+            MicIcon { y: 0; width: 36px; kind: 0; ink: Theme.text; }
+            MicIcon { y: 0; width: 36px; kind: 1; ink: Theme.text; cutout: Theme.bg; }
+            MicIcon { y: 0; width: 36px; kind: 2; ink: Theme.warn; }
+            VerticalLayout {
+                spacing: Theme.sp-8;
+                alignment: start;
+                Meter { width: 300px; level: 0.6; }
+                Meter { width: 300px; level: 1.0; clean: true; }
+                Meter { width: 300px; level: 0.3; off: true; }
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.sp-24;
+            Small { text: "Progress · notices"; width: 150px; font-weight: Theme.w-bold; }
+            VerticalLayout {
+                spacing: Theme.sp-12;
+                width: 372px;
+                Progress { }
+                Notice { text: "Installed on “Headset (Arctis 7 Chat)”, not on this mic."; }
+                Notice { kind: 1; text: "Installation failed: permission denied."; }
+                TechLine { text: "Active · 2 % CPU · 48 kHz"; active: true; }
+            }
+        }
+        Rectangle { }
+    }
+}
