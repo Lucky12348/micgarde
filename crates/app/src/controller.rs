@@ -59,6 +59,8 @@ pub enum Event {
     UpdateChecked(Result<Option<crate::update::Release>, String>),
     /// The installer was started (it closes and restarts MicGarde), or failed.
     UpdateStarted(Result<(), String>),
+    /// The administrator key relay was turned on / off (or failed).
+    AdminKeysDone(Result<(), String>),
     Ui(UiAction),
 }
 
@@ -77,6 +79,7 @@ pub enum UiAction {
     Beeps(bool),
     StartMuted(bool),
     Autostart(bool),
+    AdminKeys(bool),
     BadgeStyle(usize),
     BadgePosition(usize),
     BadgeLive(bool),
@@ -207,6 +210,12 @@ pub struct Controller {
     user_sid: Option<String>,
     /// The window was already placed this session (later shows keep where the user moved it).
     placed: bool,
+    /// Foreground app running as administrator, which Windows shields from MicGarde's shortcuts.
+    blocked_by: Option<String>,
+    /// Shortcuts relayed in games running as administrator (see `key_relay`).
+    admin_keys: bool,
+    admin_keys_busy: bool,
+    admin_keys_error: Option<String>,
     tick: Timer,
     meter_timer: Timer,
     ptt_timer: Timer,
@@ -251,6 +260,10 @@ impl Controller {
             next_update_check: std::time::Instant::now() + UPDATE_FIRST,
             user_sid: apo_setup::current_user_sid(),
             placed: false,
+            blocked_by: None,
+            admin_keys: crate::key_relay::is_installed(),
+            admin_keys_busy: false,
+            admin_keys_error: None,
             tick: Timer::default(),
             meter_timer: Timer::default(),
             ptt_timer: Timer::default(),
@@ -262,6 +275,9 @@ impl Controller {
         c.apply_theme();
         c.apply_language();
         std::thread::spawn(crate::update::clean_download);
+        if c.admin_keys {
+            std::thread::spawn(crate::key_relay::start); // stopped by an update's installer
+        }
         c.refresh_devices();
         c.ensure_attached_and_apply();
         c.tick.start(TimerMode::Repeated, Duration::from_secs(1), || post(Event::Tick));
@@ -325,7 +341,10 @@ impl Controller {
             Event::MeterTick => self.on_meter_tick(),
             Event::PttWatchdog => {
                 // Safety net: lost key release (lock screen, UAC…) → the mic does not stay open.
-                if self.settings.ptt_key == 0 || !hook::is_key_down(self.settings.ptt_key) {
+                // While an administrator window is in front, Windows hides the key state from
+                // MicGarde: the relayed key release is trusted instead.
+                let hidden = self.admin_keys && hook::elevated_foreground().is_some();
+                if self.settings.ptt_key == 0 || (!hidden && !hook::is_key_down(self.settings.ptt_key)) {
                     hook::reset_ptt();
                     self.ptt_release();
                 }
@@ -353,6 +372,15 @@ impl Controller {
                 if let Some(e) = &self.update_error {
                     log(&format!("Update: {e}"));
                 }
+                self.refresh();
+            }
+            Event::AdminKeysDone(result) => {
+                self.admin_keys_busy = false;
+                self.admin_keys_error = result.err();
+                if let Some(e) = &self.admin_keys_error {
+                    log(&format!("Key relay: {e}"));
+                }
+                self.admin_keys = crate::key_relay::is_installed();
                 self.refresh();
             }
             Event::Ui(action) => self.ui_action(action),
@@ -394,6 +422,7 @@ impl Controller {
                 autostart::set(on);
                 self.refresh();
             }
+            UiAction::AdminKeys(on) => self.set_admin_keys(on),
             UiAction::BadgeStyle(i) => self.update(|s| {
                 s.badge_style = BadgeStyle::ALL[i.min(4)];
                 s.badge_position = s.badge_style.fit(s.badge_position);
@@ -429,6 +458,27 @@ impl Controller {
                 self.refresh();
             }
         }
+    }
+
+    /// Creates / removes the administrator key relay (UAC prompt), off the UI thread.
+    fn set_admin_keys(&mut self, on: bool) {
+        if self.admin_keys_busy || on == self.admin_keys {
+            return;
+        }
+        let sid = self.user_sid.clone();
+        if on && sid.is_none() {
+            return;
+        }
+        self.admin_keys_busy = true;
+        self.admin_keys_error = None;
+        self.refresh();
+        std::thread::spawn(move || {
+            let result = match sid {
+                Some(sid) if on => elevate::run(&["key-relay-install", &sid]),
+                _ => elevate::run(&["key-relay-uninstall"]),
+            };
+            post(Event::AdminKeysDone(result));
+        });
     }
 
     /// Starts or stops the NVIDIA engine according to the user's choice and the module state.
@@ -709,6 +759,13 @@ impl Controller {
 
     fn on_tick(&mut self) {
         self.maybe_check_update();
+        let blocked = hook::elevated_foreground();
+        if blocked != self.blocked_by {
+            if let (Some(name), false) = (&blocked, self.admin_keys) {
+                log(&format!("Shortcuts blocked by Windows while {name} is in front: it runs as administrator (option \"Games run as administrator\" is off)"));
+            }
+            self.blocked_by = blocked;
+        }
         if self.control.is_none() {
             self.control = ControlView::open();
             self.push_control();
@@ -911,6 +968,9 @@ impl Controller {
         ui.set_beeps(s.beeps);
         ui.set_start_muted(s.start_muted);
         ui.set_autostart(autostart::is_enabled());
+        ui.set_admin_keys(self.admin_keys);
+        ui.set_admin_keys_busy(self.admin_keys_busy);
+        ui.set_admin_keys_error(self.admin_keys_error.as_deref().map_or_else(SharedString::new, |e| i18n::module_error(lang, e).into()));
         ui.set_badge_style(BadgeStyle::ALL.iter().position(|b| *b == s.badge_style).unwrap_or(1) as i32);
         ui.set_badge_position(Position::ALL.iter().position(|p| *p == s.badge_position).unwrap_or(2) as i32);
         ui.set_badge_live(s.badge_live);

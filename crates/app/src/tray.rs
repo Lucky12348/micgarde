@@ -24,6 +24,8 @@ pub struct Tray {
     noise: CheckMenuItem,
     icons: [Icon; 3],
     state: Option<MicState>,
+    /// Last tooltip, toggle entry text and noise check applied.
+    shown: Option<(String, String, bool)>,
     lang: Language,
     light_taskbar: bool,
 }
@@ -65,7 +67,7 @@ impl Tray {
             .with_icon(icons[2].clone())
             .build()
             .map_err(|e| e.to_string())?;
-        Ok(Tray { icon, menu, update: None, open, quit, toggle, noise, icons, state: None, lang, light_taskbar })
+        Ok(Tray { icon, menu, update: None, open, quit, toggle, noise, icons, state: None, shown: None, lang, light_taskbar })
     }
 
     /// Follows the taskbar's light / dark mode (icon variant).
@@ -118,8 +120,14 @@ impl Tray {
         }
         let action = tr(self.lang, if state == MicState::Muted { "Unmute mic" } else { "Mute mic" });
         // A tab right-aligns the shortcut in Windows menus.
-        self.toggle.set_text(if key.is_empty() { action.to_string() } else { format!("{action}\t{key}") });
+        let text = if key.is_empty() { action.to_string() } else { format!("{action}\t{key}") };
+        let shown = (tooltip.to_string(), text, noise_on);
+        if self.shown.as_ref() == Some(&shown) {
+            return; // refresh runs every second: no system call when nothing changed
+        }
+        self.toggle.set_text(&shown.1);
         let _ = self.icon.set_tooltip(Some(tooltip));
         self.noise.set_checked(noise_on);
+        self.shown = Some(shown);
     }
 }

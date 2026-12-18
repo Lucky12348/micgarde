@@ -1,10 +1,10 @@
 ﻿# Builds MicGarde: the APO (DLL loaded by audiodg), then the application that embeds it,
-# and the installer if Inno Setup 6 is present.
+# and the installer if Inno Setup (6 or 7) is present.
 # Output: dist\MicGarde.exe (a single file) and dist\MicGarde-Setup-<version>.exe
 #
 # Requirements: Rust (x86_64-pc-windows-gnu toolchain) and MinGW-w64 (gcc, windres, dlltool).
 # The script looks for MinGW on PATH, then in %LOCALAPPDATA%\Programs\winlibs\mingw64\bin.
-# Installer (optional): Inno Setup 6 — https://jrsoftware.org/isdl.php
+# Installer (optional): Inno Setup 6 or 7 — https://jrsoftware.org/isdl.php
 
 $ErrorActionPreference = 'Continue' # cargo writes progress to stderr; rely on exit codes
 $root = $PSScriptRoot
@@ -32,7 +32,8 @@ try {
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
     if ($ico) { Copy-Item $ico.FullName "$root\dist\MicGarde.ico" -Force }
 
-    $iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
+    $iscc = foreach ($v in 7, 6) { "$env:ProgramFiles\Inno Setup $v\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup $v\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup $v\ISCC.exe" }
+    $iscc = $iscc |
         Where-Object { Test-Path $_ } | Select-Object -First 1
     if ($iscc) {
         $version = (Select-String -Path "$root\Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
@@ -40,7 +41,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Installer build failed" }
         "dist\MicGarde-Setup-$version.exe: {0:N1} MB" -f ((Get-Item "$root\dist\MicGarde-Setup-$version.exe").Length / 1MB)
     } else {
-        "Inno Setup 6 not found: installer not built (https://jrsoftware.org/isdl.php)"
+        "Inno Setup not found: installer not built (https://jrsoftware.org/isdl.php)"
     }
 }
 finally { Pop-Location }
