@@ -18,12 +18,11 @@
 //!
 //! Windows hides every key from a normal-rights app while the foreground window belongs to a
 //! process running as administrator (UIPI): Raw Input, hooks, RegisterHotKey and
-//! GetAsyncKeyState alike. [`elevated_foreground`] detects that case; the optional
-//! administrator relay ([`crate::key_relay`]) covers it.
+//! GetAsyncKeyState alike. [`elevated_foreground`] detects that case so it can be reported.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
-use windows::core::PCWSTR;
+use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, LRESULT, WPARAM};
 use windows::Win32::Security::{GetTokenInformation, TokenElevation, TOKEN_ELEVATION, TOKEN_QUERY};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -81,7 +80,7 @@ pub fn is_key_down(vk: u32) -> bool {
     unsafe { (GetAsyncKeyState(vk as i32) as u16 & 0x8000) != 0 }
 }
 
-pub fn current_mods() -> u32 {
+fn current_mods() -> u32 {
     let mut mods = 0;
     if is_key_down(0x11) { mods |= MOD_CTRL; }
     if is_key_down(0x12) { mods |= MOD_ALT; }
@@ -103,16 +102,6 @@ fn emit(event: HookEvent) {
 /// Handles a key, from Raw Input or from the window when it has focus.
 /// Returns `true` if the key must be swallowed (capture mode only).
 pub fn handle_key(vk: u32, down: bool) -> bool {
-    handle(vk, down, current_mods)
-}
-
-/// Key relayed by the administrator relay ([`crate::key_relay`]): Windows hides the keyboard
-/// state from this process then, so the modifiers come with the key.
-pub fn handle_relayed(vk: u32, down: bool, mods: u32) {
-    handle(vk, down, || mods);
-}
-
-fn handle(vk: u32, down: bool, current_mods: impl Fn() -> u32) -> bool {
     let up = !down;
     let suppressed = SUPPRESS_VK.load(Relaxed);
     if suppressed != 0 && vk == suppressed {
@@ -149,14 +138,14 @@ fn handle(vk: u32, down: bool, current_mods: impl Fn() -> u32) -> bool {
     false
 }
 
-/// Message-only window receiving Raw Input keyboard events (and `extra` messages) on the
-/// calling thread, which must pump its messages. `proc` gets every message of the window.
-pub fn input_window(class: PCWSTR, proc: WNDPROC) -> Option<HWND> {
-    // SAFETY: class registered once per process (a second registration fails harmlessly);
-    // window owned by the calling thread.
+/// Message-only window receiving Raw Input keyboard events on the calling thread, which must
+/// pump its messages.
+fn input_window() -> Option<HWND> {
+    let class = w!("MicGarde.Keys");
+    // SAFETY: class registered once per process; window owned by the calling thread.
     unsafe {
         let instance = GetModuleHandleW(None).ok()?;
-        let wc = WNDCLASSW { lpfnWndProc: proc, hInstance: instance.into(), lpszClassName: class, ..Default::default() };
+        let wc = WNDCLASSW { lpfnWndProc: Some(input_proc), hInstance: instance.into(), lpszClassName: class, ..Default::default() };
         RegisterClassW(&wc);
         let hwnd = CreateWindowExW(WINDOW_EX_STYLE(0), class, PCWSTR::null(), WINDOW_STYLE(0), 0, 0, 0, 0, Some(HWND_MESSAGE), None, Some(instance.into()), None).ok()?;
         // Generic desktop page, keyboard usage; delivered even when another app is in front.
@@ -167,7 +156,7 @@ pub fn input_window(class: PCWSTR, proc: WNDPROC) -> Option<HWND> {
 }
 
 /// Key of a WM_INPUT message: (virtual key, pressed).
-pub fn raw_key(lparam: LPARAM) -> Option<(u32, bool)> {
+fn raw_key(lparam: LPARAM) -> Option<(u32, bool)> {
     let mut input = RAWINPUT::default();
     let mut size = size_of::<RAWINPUT>() as u32;
     // SAFETY: reads the event into a local structure of the given size.
@@ -194,19 +183,12 @@ fn own_foreground() -> bool {
 }
 
 unsafe extern "system" fn input_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    match msg {
-        WM_INPUT => {
-            if let Some((vk, down)) = raw_key(lparam) {
-                if !own_foreground() {
-                    handle_key(vk, down);
-                }
+    if msg == WM_INPUT {
+        if let Some((vk, down)) = raw_key(lparam) {
+            if !own_foreground() {
+                handle_key(vk, down);
             }
         }
-        crate::key_relay::WM_RELAY_KEY => {
-            handle_relayed(wparam.0 as u32, lparam.0 & 1 != 0, (lparam.0 >> 8) as u32);
-            return LRESULT(0);
-        }
-        _ => {}
     }
     DefWindowProcW(hwnd, msg, wparam, lparam)
 }
@@ -222,7 +204,7 @@ pub fn start(sink: fn(HookEvent)) -> bool {
             // for key events, so the highest priority costs nothing.
             let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_TIME_CRITICAL);
             THREAD_ID.store(GetCurrentThreadId(), Relaxed);
-            let window = input_window(crate::key_relay::RELAY_CLASS, Some(input_proc));
+            let window = input_window();
             let _ = tx.send(window.is_some());
             let Some(window) = window else { return };
             let mut msg = MSG::default();
@@ -246,7 +228,7 @@ pub fn stop() {
 }
 
 /// Elevation of a process (`None` when Windows refuses to tell).
-pub fn is_elevated(process: HANDLE) -> Option<bool> {
+fn is_elevated(process: HANDLE) -> Option<bool> {
     // SAFETY: token opened for query only and closed; the result goes into a local structure.
     unsafe {
         let mut token = HANDLE::default();
@@ -286,7 +268,7 @@ pub fn elevated_foreground() -> Option<String> {
 }
 
 /// Full path of a process's executable.
-pub fn image_path(process: HANDLE) -> Option<String> {
+fn image_path(process: HANDLE) -> Option<String> {
     let mut buffer = [0u16; 1024];
     let mut len = buffer.len() as u32;
     // SAFETY: local buffer with its length.

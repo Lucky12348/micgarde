@@ -184,9 +184,7 @@ export component MainWindow inherits Window {
     in property <bool> beeps;
     in property <bool> start-muted;
     in property <bool> autostart;
-    in property <bool> admin-keys;
-    in property <bool> admin-keys-busy;
-    in property <string> admin-keys-error;
+    in property <bool> auto-update;
     in property <int> badge-style; // 0 none, 1 label, 2 icon, 3 bar, 4 frame
     in property <int> badge-position; // 0 TL, 1 TC, 2 TR, 3 BL, 4 BC, 5 BR
     in property <bool> badge-live;
@@ -218,7 +216,7 @@ export component MainWindow inherits Window {
     callback set-beeps(bool);
     callback set-start-muted(bool);
     callback set-autostart(bool);
-    callback set-admin-keys(bool);
+    callback set-auto-update(bool);
     callback set-badge-style(int);
     callback set-badge-position(int);
     callback set-badge-live(bool);
@@ -619,14 +617,6 @@ export component MainWindow inherits Window {
                 }
                 // Shown while a shortcut is being captured, when it is useful.
                 if root.capturing != 0: Small { text: @tr("Esc: cancel · Backspace: disable"); color: Theme.text-3; height: Theme.lh-18; }
-                SwitchRow {
-                    text: @tr("Games run as administrator");
-                    help: root.admin-keys-error != "" ? @tr("Failed: {}", root.admin-keys-error)
-                        : @tr("Some games (Rockstar…) run as administrator: Windows then hides the shortcuts from MicGarde. Asks for administrator permission once.");
-                    on: root.admin-keys;
-                    enabled: !root.admin-keys-busy;
-                    toggled(v) => { root.set-admin-keys(v); }
-                }
 
                 Rectangle { height: Theme.sp-12; }
                 SectionTitle { text: @tr("Appearance"); }
@@ -657,6 +647,12 @@ export component MainWindow inherits Window {
                 SwitchRow { text: @tr("Beep on every change"); on: root.beeps; toggled(v) => { root.set-beeps(v); } }
                 SwitchRow { text: @tr("Start muted"); on: root.start-muted; toggled(v) => { root.set-start-muted(v); } }
                 SwitchRow { text: @tr("Launch with Windows"); on: root.autostart; toggled(v) => { root.set-autostart(v); } }
+                SwitchRow {
+                    text: @tr("Install updates automatically");
+                    help: @tr("Never during a full-screen game. Windows asks for confirmation.");
+                    on: root.auto-update;
+                    toggled(v) => { root.set-auto-update(v); }
+                }
                 NavRow { text: @tr("On-screen badge"); value: root.badge-summary; clicked => { root.tab = 2; } }
                 NavRow {
                     text: @tr("Noise reduction engine");

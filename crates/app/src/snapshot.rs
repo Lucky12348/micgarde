@@ -67,7 +67,7 @@ const SCENES: &[(&str, Setup)] = &[
     }),
     ("6b-installing", |ui| ui.set_module_state(1)),
     ("6g-other-account", |ui| ui.set_module_state(7)),
-    ("7-update", |ui| ui.set_update_version("0.3.0".into())),
+    ("7-update", |ui| ui.set_update_version("0.3.2".into())),
     ("7-small-screen", |ui| ui.set_available_height(582.0)),
     ("6c-ready", |ui| {
         ui.set_module_state(2);

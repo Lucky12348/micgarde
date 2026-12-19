@@ -128,6 +128,8 @@ pub struct Settings {
     pub language: Language,
     /// Daily check for a newer MicGarde release on GitHub.
     pub check_updates: bool,
+    /// Installs a newer release on its own (when nothing is in full screen) instead of asking.
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -151,6 +153,7 @@ impl Default for Settings {
             theme: ThemeChoice::Dark,
             language: Language::default(),
             check_updates: true,
+            auto_update: false,
         }
     }
 }

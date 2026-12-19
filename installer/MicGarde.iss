@@ -1,10 +1,10 @@
-; MicGarde installer (Inno Setup 6), built by build.ps1:
-;   ISCC.exe /DAppVersion=0.3.0 installer\MicGarde.iss
+; MicGarde installer (Inno Setup 6 or 7), built by build.ps1:
+;   ISCC.exe /DAppVersion=0.3.1 installer\MicGarde.iss
 ; Produces dist\MicGarde-Setup-<version>.exe
 
 #define AppName "MicGarde"
 #ifndef AppVersion
-  #define AppVersion "0.3.0"
+  #define AppVersion "0.3.1"
 #endif
 #define AppExe "MicGarde.exe"
 #define AppUrl "https://github.com/Lucky12348/micgarde"
@@ -62,6 +62,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: none; ValueName: "MicGarde"; Flags: uninsdeletevalue
 
 [Run]
+; Removes the administrator key relay task of the withdrawn "Games run as administrator"
+; option (its process was already stopped with MicGarde). No effect when it does not exist.
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN ""MicGarde Key Relay"" /F"; Flags: runhidden waituntilterminated
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
 ; Silent install = update started from the app: restart MicGarde (as the user, not elevated).
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilent

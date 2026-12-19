@@ -46,7 +46,8 @@ cleaned-up voice, with nothing to set up on their side.
 ## Features
 
 - **Mute / unmute** with a shortcut (F2 by default), a left click on the tray icon, or a click
-  on the state lamp. Shortcuts don't steal the key: F2 still renames files in Explorer.
+  on the state lamp. Shortcuts don't steal the key: F2 still renames files in Explorer, and
+  they keep working in full-screen games, even with Shift, Ctrl or Alt held down.
 - **Push-to-talk** (F3 by default): the mic is open only while the key is held.
 - **AI noise reduction inside the mic**, with two engines:
   - **DeepFilterNet3** runs on the CPU and works on every PC. It is the default.
@@ -58,8 +59,11 @@ cleaned-up voice, with nothing to set up on their side.
 - **On-screen badge**: label, icon only, bar or frame, in 6 positions, with an optional green
   "LIVE" badge. You can also turn it off.
 - **Updates**: MicGarde checks GitHub once a day for a newer release and offers to install it
-  (the download is checked against the release's SHA-256 checksums). To turn the check off,
-  set `"check_updates": false` in `%APPDATA%\MicGarde\settings.json`.
+  (the download is checked against the release's SHA-256 checksums). With **Install updates
+  automatically** (Settings › Behaviour) it installs it on its own, but never while a game or
+  app is in full screen; Windows still asks for confirmation. To turn the check off, set
+  `"check_updates": false` in `%APPDATA%\MicGarde\settings.json`. Changes per version:
+  [CHANGELOG.md](CHANGELOG.md).
 - **Also**: beeps on every change, start with Windows, start muted, dark / light / system
   theme, English and French.
 
@@ -137,7 +141,7 @@ Requirements: [Rust](https://rustup.rs) (`x86_64-pc-windows-gnu` toolchain) and 
 ([WinLibs](https://winlibs.com), MSVCRT flavor).
 
 ```powershell
-.\build.ps1        # → dist\MicGarde.exe, plus dist\MicGarde-Setup-<version>.exe if Inno Setup 6 is installed
+.\build.ps1        # → dist\MicGarde.exe, plus dist\MicGarde-Setup-<version>.exe if Inno Setup 6 or 7 is installed
 ```
 
 </details>
@@ -145,8 +149,9 @@ Requirements: [Rust](https://rustup.rs) (`x86_64-pc-windows-gnu` toolchain) and 
 <details>
 <summary><b>Releasing</b></summary>
 
-1. Set the version number in `Cargo.toml` (`[workspace.package] version`).
-2. Push the matching tag: `git tag v0.1.0`, then `git push origin v0.1.0`.
+1. Set the version number in `Cargo.toml` (`[workspace.package] version`) and the default in
+   `installer/MicGarde.iss`, and add the version's entry to `CHANGELOG.md`.
+2. Push the matching tag: `git tag v0.3.1`, then `git push origin v0.3.1`.
 3. The GitHub Actions build (`.github/workflows/release.yml`) creates a draft release with the
    installer, the exe and the checksums. Review it, then publish it.
 

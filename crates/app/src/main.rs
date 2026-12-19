@@ -16,7 +16,6 @@ mod engine;
 mod hook;
 mod i18n;
 mod icon;
-mod key_relay;
 mod overlay;
 mod settings;
 mod snapshot;
@@ -42,7 +41,7 @@ slint::include_modules!();
 /// APO DLL, built before the app and embedded in the executable.
 static APO_DLL: &[u8] = include_bytes!(env!("MICGARDE_APO_DLL"));
 
-const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id> <sid>  (administrator)\n  apo-uninstall               (administrator)\n  key-relay-install <sid>     (administrator)\n  key-relay-uninstall         (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>\n  ui-snapshot <folder>\n  update-check [--download]";
+const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id> <sid>  (administrator)\n  apo-uninstall               (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>\n  ui-snapshot <folder>\n  update-check [--download]";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -54,9 +53,6 @@ fn main() {
             _ => Err(USAGE.into()),
         },
         "apo-uninstall" => apo_setup::uninstall(),
-        "key-relay" => key_relay::run(),
-        "key-relay-install" => args.get(2).map_or(Err(USAGE.into()), |sid| key_relay::install(sid)),
-        "key-relay-uninstall" => key_relay::uninstall(),
         "uninstall-cleanup" => uninstall_cleanup(),
         _ => {
             // Diagnostic commands: output goes to the console that started the exe.
@@ -90,9 +86,6 @@ fn uninstall_cleanup() -> Result<(), String> {
         if let Err(e) = apo_setup::uninstall() {
             settings::log(&format!("Uninstalling the audio module: {e}"));
         }
-    }
-    if let Err(e) = key_relay::uninstall() {
-        settings::log(&format!("Removing the key relay: {e}"));
     }
     autostart::set(false);
     Ok(())
@@ -290,7 +283,7 @@ fn run_gui(show: bool) {
     ui.on_set_beeps(move |on| ui_post(UiAction::Beeps(on)));
     ui.on_set_start_muted(move |on| ui_post(UiAction::StartMuted(on)));
     ui.on_set_autostart(move |on| ui_post(UiAction::Autostart(on)));
-    ui.on_set_admin_keys(move |on| ui_post(UiAction::AdminKeys(on)));
+    ui.on_set_auto_update(move |on| ui_post(UiAction::AutoUpdate(on)));
     ui.on_set_badge_style(move |i| ui_post(UiAction::BadgeStyle(i.max(0) as usize)));
     ui.on_set_badge_position(move |i| ui_post(UiAction::BadgePosition(i.max(0) as usize)));
     ui.on_set_badge_live(move |on| ui_post(UiAction::BadgeLive(on)));
