@@ -134,7 +134,7 @@ fn is_safe_file_name(name: &str) -> bool {
     !name.is_empty() && name.len() < 100 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b)) && !name.contains("..")
 }
 
-fn sha256(data: &[u8]) -> Result<[u8; 32], String> {
+pub(crate) fn sha256(data: &[u8]) -> Result<[u8; 32], String> {
     let mut out = [0u8; 32];
     // SAFETY: one-shot hash with the system SHA-256 provider into a local buffer.
     let status = unsafe { BCryptHash(BCRYPT_SHA256_ALG_HANDLE, None, data, &mut out) };
@@ -156,7 +156,7 @@ impl Drop for Handle {
 }
 
 /// HTTPS GET (redirects followed, HTTPS only), body of a 200 response.
-fn https_get(url: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn https_get(url: &str) -> Result<Vec<u8>, String> {
     let rest = url.strip_prefix("https://").ok_or("only HTTPS is allowed")?;
     let (host, path) = rest.split_once('/').map_or((rest, "/".to_string()), |(h, p)| (h, format!("/{p}")));
     let error = |what: &str, e: windows::core::Error| format!("{what}: {}", e.message());

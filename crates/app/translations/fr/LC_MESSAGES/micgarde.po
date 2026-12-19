@@ -99,8 +99,8 @@ msgstr "Actif sur la carte graphique."
 msgid "Ready · no app is listening to the mic."
 msgstr "Prêt · aucune appli n'écoute le micro."
 
-msgid "Error: {}. DeepFilterNet takes over."
-msgstr "Erreur : {}. DeepFilterNet prend le relais."
+msgid "Error: {}. RNNoise takes over."
+msgstr "Erreur : {}. RNNoise prend le relais."
 
 msgid "NVIDIA engine not found. DeepFilterNet takes over."
 msgstr "Moteur NVIDIA introuvable. DeepFilterNet prend le relais."
@@ -368,3 +368,78 @@ msgstr "Installer les mises à jour automatiquement"
 
 msgid "Never during a full-screen game. Windows asks for confirmation."
 msgstr "Jamais pendant un jeu en plein écran. Windows demande une confirmation."
+
+msgid "Noise reduction off"
+msgstr "Réduction de bruit coupée"
+
+msgid "Waiting for an app"
+msgstr "En attente d’une app"
+
+msgid "Filter active"
+msgstr "Filtre actif"
+
+msgid "{} kHz mic not supported"
+msgstr "Micro {} kHz non pris en charge"
+
+msgid "No mic"
+msgstr "Aucun micro"
+
+msgid "Your mic"
+msgstr "Ton micro"
+
+msgid "What others hear"
+msgstr "Ce qu’ils entendent"
+
+msgid "Updates"
+msgstr "Mises à jour"
+
+msgid "Ask me"
+msgstr "Me demander"
+
+msgid "Automatic"
+msgstr "Automatique"
+
+msgid "On the CPU"
+msgstr "Sur le processeur"
+
+msgid "Running on the graphics card"
+msgstr "En cours sur la carte graphique"
+
+msgid "NVIDIA not found, RNNoise used"
+msgstr "NVIDIA introuvable, RNNoise utilisé"
+
+msgid "Install NVIDIA “Audio Effects”, then restart MicGarde."
+msgstr "Installe « Audio Effects » de NVIDIA, puis relance MicGarde."
+
+msgid "Stop listening"
+msgstr "Arrêter l’écoute"
+
+msgid "Listen to my mic"
+msgstr "Écouter mon micro"
+
+msgid "Engines"
+msgstr "Moteurs"
+
+msgid "+ Add"
+msgstr "+ Ajouter"
+
+msgid "Remove {}"
+msgstr "Supprimer {}"
+
+msgid "Model could not be loaded, RNNoise used"
+msgstr "Modèle illisible, RNNoise utilisé"
+
+msgid "Catalog"
+msgstr "Catalogue"
+
+msgid "Download"
+msgstr "Télécharger"
+
+msgid "Installed"
+msgstr "Installé"
+
+msgid "Add from a file…"
+msgstr "Ajouter depuis un fichier…"
+
+msgid "Open-source models checked by MicGarde"
+msgstr "Modèles open source vérifiés par MicGarde"

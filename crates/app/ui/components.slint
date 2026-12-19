@@ -971,3 +971,62 @@ export component PositionPicker inherits Rectangle {
         }
     }
 }
+
+// Headphones (16 px grid).
+export component HeadphonesGlyph inherits Glyph16 {
+    in property <color> color: Theme.text-2;
+    stroke: self.color;
+    stroke-line-cap: round;
+    commands: "M 3 10 L 3 8 A 5 5 0 0 1 13 8 L 13 10 M 3 9.5 L 5 9.5 L 5 13.5 L 3 13.5 Z M 13 9.5 L 11 9.5 L 11 13.5 L 13 13.5 Z";
+}
+
+// "Listen to my mic" toggle, next to the meters: filled while listening.
+export component ListenButton inherits Rectangle {
+    in property <bool> on;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: Theme.icon-button + Theme.sp-4;
+    height: Theme.icon-button + Theme.sp-4;
+    border-radius: Theme.r-3;
+    border-width: root.on ? 0 : Theme.line-w;
+    border-color: touch.has-hover ? Theme.line-strong : Theme.line;
+    background: root.on ? Theme.ctl : touch.has-hover ? Theme.surface-2 : transparent;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    accessible-role: button;
+    accessible-label: root.on ? @tr("Stop listening") : @tr("Listen to my mic");
+    accessible-action-default => { root.clicked(); }
+    HeadphonesGlyph { color: root.on ? Theme.on-ctl : touch.has-hover ? Theme.text : Theme.text-2; }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Padlock: built-in engine, cannot be removed.
+export component LockGlyph inherits Glyph16 {
+    in property <color> color: Theme.text-3;
+    stroke: self.color;
+    stroke-line-cap: round;
+    commands: "M 4 7.5 L 12 7.5 L 12 13.5 L 4 13.5 Z M 5.75 7.5 L 5.75 5.5 A 2.25 2.25 0 0 1 10.25 5.5 L 10.25 7.5";
+}
+
+export component TrashGlyph inherits Glyph16 {
+    in property <color> color: Theme.mute-ink;
+    stroke: self.color;
+    stroke-line-cap: round;
+    commands: "M 3 4.5 L 13 4.5 M 6.5 4.5 L 6.5 2.75 L 9.5 2.75 L 9.5 4.5 M 4.5 4.5 L 5.25 13.25 L 10.75 13.25 L 11.5 4.5 M 7 7 L 7 11 M 9 7 L 9 11";
+}
+
+// Remove button of an added engine (the row's padlock slot).
+export component TrashButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> enabled: true;
+    callback clicked();
+    width: Theme.icon-button;
+    height: Theme.icon-button;
+    border-radius: Theme.r-3;
+    background: touch.has-hover && root.enabled ? Theme.surface-2 : transparent;
+    opacity: root.enabled ? 1 : Theme.disabled-opacity;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    TrashGlyph { }
+    touch := TouchArea { enabled: root.enabled; mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

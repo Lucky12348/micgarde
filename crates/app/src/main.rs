@@ -1,4 +1,4 @@
-//! MicGarde: mic mute (shortcuts, push-to-talk) and DeepFilterNet3 noise reduction
+//! MicGarde: mic mute (shortcuts, push-to-talk) and noise reduction (RNNoise, NVIDIA RTX…)
 //! built into the mic as a Windows APO. A single executable: the APO is embedded in it.
 
 #![windows_subsystem = "windows"]
@@ -16,6 +16,8 @@ mod engine;
 mod hook;
 mod i18n;
 mod icon;
+mod models;
+mod monitor;
 mod overlay;
 mod settings;
 mod snapshot;
@@ -41,7 +43,7 @@ slint::include_modules!();
 /// APO DLL, built before the app and embedded in the executable.
 static APO_DLL: &[u8] = include_bytes!(env!("MICGARDE_APO_DLL"));
 
-const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id> <sid>  (administrator)\n  apo-uninstall               (administrator)\n  apo-selftest <dll>\n  status\n  set on|off|<dB>\n  ui-snapshot <folder>\n  update-check [--download]";
+const USAGE: &str = "MicGarde [--tray]\n  apo-install <mic-id> <sid>  (administrator)\n  apo-uninstall               (administrator)\n  model-install <file> <name> (administrator)\n  model-remove <name>         (administrator)\n  apo-selftest <dll>\n  status\n  record <seconds> <file.wav> [--raw]\n  set on|off|<dB>\n  ui-snapshot <folder>\n  update-check [--download]";
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
@@ -53,6 +55,11 @@ fn main() {
             _ => Err(USAGE.into()),
         },
         "apo-uninstall" => apo_setup::uninstall(),
+        "model-install" => match (args.get(2), args.get(3)) {
+            (Some(file), Some(name)) => models::install_elevated(file, name),
+            _ => Err(USAGE.into()),
+        },
+        "model-remove" => args.get(2).map_or(Err(USAGE.into()), |name| models::remove_elevated(name)),
         "uninstall-cleanup" => uninstall_cleanup(),
         _ => {
             // Diagnostic commands: output goes to the console that started the exe.
@@ -68,6 +75,10 @@ fn main() {
                 "set" => args.get(2).map_or(Err(USAGE.into()), |v| set(v)),
                 "update-check" => update::diagnose(args.get(2).is_some_and(|a| a == "--download")),
                 "ui-snapshot" => args.get(2).map_or(Err(USAGE.into()), |dir| snapshot::run(Path::new(dir))),
+                "record" => match (args.get(2).and_then(|s| s.parse().ok()), args.get(3)) {
+                    (Some(secs), Some(file)) => monitor::record(secs, Path::new(file), args.get(4).is_some_and(|a| a == "--raw")),
+                    _ => Err(USAGE.into()),
+                },
                 _ => Err(USAGE.into()),
             }
         }
@@ -98,7 +109,7 @@ fn status() -> Result<(), String> {
     let _ = c.take_peaks();
     std::thread::sleep(std::time::Duration::from_secs(2));
     let (input, output) = c.take_peaks();
-    let engine = if c.active_engine.load(Relaxed) == micgarde_shared::ENGINE_EXTERNAL { "NVIDIA" } else { "DeepFilterNet" };
+    let engine = if c.active_engine.load(Relaxed) == micgarde_shared::ENGINE_EXTERNAL { "NVIDIA" } else { "local model" };
     println!(
         "reduction: {} ({engine}) | strength: {} dB / {:.0} % | {} Hz | {} blocks/2 s | late: {} | DFN compute: {:.1} % of one core | peak in {:.4} → out {:.4}",
         if c.is_enabled() { "on" } else { "off" },
@@ -281,6 +292,7 @@ fn run_gui(show: bool) {
     ui.on_uninstall_module(move || ui_post(UiAction::UninstallModule));
     ui.on_dismiss_onboarding(move || ui_post(UiAction::DismissOnboarding));
     ui.on_set_beeps(move |on| ui_post(UiAction::Beeps(on)));
+    ui.on_toggle_listen(move || ui_post(UiAction::ToggleListen));
     ui.on_set_start_muted(move |on| ui_post(UiAction::StartMuted(on)));
     ui.on_set_autostart(move |on| ui_post(UiAction::Autostart(on)));
     ui.on_set_auto_update(move |on| ui_post(UiAction::AutoUpdate(on)));
@@ -288,7 +300,10 @@ fn run_gui(show: bool) {
     ui.on_set_badge_position(move |i| ui_post(UiAction::BadgePosition(i.max(0) as usize)));
     ui.on_set_badge_live(move |on| ui_post(UiAction::BadgeLive(on)));
     ui.on_open_github(move || ui_post(UiAction::OpenGithub));
-    ui.on_set_engine(move |i| ui_post(UiAction::SetEngine(i.max(0) as usize)));
+    ui.on_select_engine(move |i| ui_post(UiAction::SelectEngine(i.max(0) as usize)));
+    ui.on_remove_engine(move |i| ui_post(UiAction::RemoveEngine(i.max(0) as usize)));
+    ui.on_download_model(move |i| ui_post(UiAction::DownloadModel(i.max(0) as usize)));
+    ui.on_add_model_file(move || ui_post(UiAction::AddModelFile));
     ui.on_download_nvidia(move || ui_post(UiAction::DownloadNvidia));
     ui.on_set_theme(move |i| ui_post(UiAction::SetTheme(i.max(0) as usize)));
     ui.on_open_log(move || ui_post(UiAction::OpenLog));

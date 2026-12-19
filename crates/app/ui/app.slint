@@ -6,10 +6,15 @@ import { Theme } from "theme.slint";
 import {
     MicIcon, Chevron, CheckGlyph, CloseGlyph, MinimizeGlyph, WarnGlyph, Body, Small, Mono, SectionTitle,
     Button, Switch, SwitchRow, Segmented, Fader, Ticks, Meter, KeyCap, KeyField, LampButton, Dropdown, TechLine,
-    Notice, Progress, Tab, NavRow, RadioRow, BadgePreview, PositionPicker, IconButton, ExternalGlyph,
+    Notice, Progress, Tab, NavRow, RadioRow, BadgePreview, PositionPicker, IconButton, ExternalGlyph, ListenButton, LockGlyph, TrashButton,
 } from "components.slint";
 
 export { Theme }
+
+// One engine of the Engines page; `locked`: built-in, cannot be removed.
+export struct EngineRow { name: string, help: string, locked: bool, enabled: bool }
+// One model of the catalog; state: 0 to download, 1 downloading, 2 installed.
+export struct CatalogRow { name: string, help: string, state: int }
 export { Gallery } from "gallery.slint";
 
 // Custom title bar (36 px): state mark, app name, minimize and close.
@@ -147,7 +152,7 @@ export component MainWindow inherits Window {
     height: min(Theme.win-h, root.available-height);
 
     in property <image> app-icon;
-    in-out property <int> tab; // 0 Mic, 1 Settings, 2 Settings › Badge, 3 Engine
+    in-out property <int> tab; // 0 Mic, 1 Settings, 2 Settings › Badge, 3 Engines, 4 Engines › Catalog
     in-out property <int> engine-from; // tab that opened the engine view (0 Mic, 1 Settings)
 
     // mic
@@ -166,6 +171,7 @@ export component MainWindow inherits Window {
     in property <bool> raw-off;
     in property <bool> clean-off;
     in property <bool> clean-muted;
+    in property <bool> listening; // the user hears their mic (what others hear)
 
     // noise reduction / audio module:
     // 0 not installed, 1 installing, 2 ready, 3 active, 4 other mic, 5 error, 6 outdated,
@@ -189,8 +195,15 @@ export component MainWindow inherits Window {
     in property <int> badge-position; // 0 TL, 1 TC, 2 TR, 3 BL, 4 BC, 5 BR
     in property <bool> badge-live;
     in property <string> version;
-    // engine: 0 DeepFilterNet, 1 NVIDIA RTX
+    // engine: 0 local model, 1 NVIDIA RTX
     in property <int> engine;
+    in property <string> engine-name;
+    in property <[EngineRow]> engines;
+    in property <int> engine-index;
+    in property <[CatalogRow]> catalog;
+    in property <bool> model-busy; // a model is being downloaded, added or removed
+    in property <string> model-error;
+    in property <bool> model-failed; // the module could not load the chosen model
     in property <int> nvidia-state; // 0 available, 1 no NVIDIA RTX card, 2 package to install
     // 0 DeepFilterNet, 1 starting, 2 idle, 3 loading, 4 running, 5 waiting, 6 error, 7 not found
     in property <int> engine-status-kind;
@@ -203,6 +216,7 @@ export component MainWindow inherits Window {
     in property <string> update-error;
 
     callback toggle-mute();
+    callback toggle-listen();
     callback select-device(int);
     callback capture-toggle();
     callback capture-ptt();
@@ -221,7 +235,10 @@ export component MainWindow inherits Window {
     callback set-badge-position(int);
     callback set-badge-live(bool);
     callback open-github();
-    callback set-engine(int);
+    callback select-engine(int);
+    callback remove-engine(int);
+    callback download-model(int);
+    callback add-model-file();
     callback download-nvidia();
     callback set-theme(int);
     callback set-language(int);
@@ -234,12 +251,11 @@ export component MainWindow inherits Window {
     property <[string]> ticks: root.engine == 1
         ? [@tr("{}%", 10), @tr("{}%", 28), @tr("{}%", 46), @tr("{}%", 64), @tr("{}%", 82), "Max"]
         : ["6", "18", "30", "42", "54", "Max"];
-    property <string> tech-text: root.tech-kind == 0 ? @tr("Off")
-        : root.tech-kind == 1 ? @tr("Ready · no app is listening to the mic")
-        : root.tech-kind == 2 ? @tr("Active · {}% CPU · 48 kHz", root.tech-cpu)
-        : root.tech-kind == 3 ? @tr("Active · NVIDIA RTX · 48 kHz")
-        : root.tech-kind == 4 ? @tr("{} kHz: not processed (48 kHz required)", root.tech-rate)
-        : @tr("Inactive · no mic");
+    property <string> tech-text: root.tech-kind == 0 ? @tr("Noise reduction off")
+        : root.tech-kind == 1 ? @tr("Waiting for an app")
+        : root.tech-kind == 2 || root.tech-kind == 3 ? @tr("Filter active")
+        : root.tech-kind == 4 ? @tr("{} kHz mic not supported", root.tech-rate)
+        : @tr("No mic");
 
     property <[string]> positions: [@tr("Top left"), @tr("Top center"), @tr("Top right"), @tr("Bottom left"), @tr("Bottom center"), @tr("Bottom right")];
     property <[string]> positions-short: [@tr("top left"), @tr("top center"), @tr("top right"), @tr("bottom left"), @tr("bottom center"), @tr("bottom right")];
@@ -247,14 +263,13 @@ export component MainWindow inherits Window {
     property <string> position-label: root.positions[root.badge-position];
     property <string> badge-summary: root.badge-style == 0 ? root.styles[0]
         : root.styles[root.badge-style] + " · " + root.positions-short[root.badge-position];
-    property <string> engine-status-text: root.engine-status-kind == 0 ? @tr("On the CPU, inside the audio module.")
+    property <string> engine-status-text: root.engine-status-kind == 0 ? @tr("On the CPU")
         : root.engine-status-kind == 1 ? @tr("Starting…")
-        : root.engine-status-kind == 2 ? @tr("Idle: starts as soon as an app uses the mic.")
+        : root.engine-status-kind == 2 || root.engine-status-kind == 5 ? @tr("Waiting for an app")
         : root.engine-status-kind == 3 ? @tr("Loading on the graphics card…")
-        : root.engine-status-kind == 4 ? @tr("Running on the graphics card.")
-        : root.engine-status-kind == 5 ? @tr("Ready · no app is listening to the mic.")
-        : root.engine-status-kind == 6 ? @tr("Error: {}. DeepFilterNet takes over.", root.engine-error)
-        : @tr("NVIDIA engine not found. DeepFilterNet takes over.");
+        : root.engine-status-kind == 4 ? @tr("Running on the graphics card")
+        : root.engine-status-kind == 6 ? @tr("Error: {}. RNNoise takes over.", root.engine-error)
+        : @tr("NVIDIA not found, RNNoise used");
 
     // Whole window outline (frameless window).
     Rectangle {
@@ -280,8 +295,8 @@ export component MainWindow inherits Window {
                 padding-right: Theme.sp-24;
                 spacing: Theme.sp-24;
                 alignment: start;
-                Tab { text: @tr("Mic"); active: root.tab == 0 || (root.tab == 3 && root.engine-from == 0); clicked => { root.tab = 0; } }
-                Tab { text: @tr("Settings"); active: root.tab == 1 || root.tab == 2 || (root.tab == 3 && root.engine-from == 1); clicked => { root.tab = 1; } }
+                Tab { text: @tr("Mic"); active: root.tab == 0 || (root.tab >= 3 && root.engine-from == 0); clicked => { root.tab = 0; } }
+                Tab { text: @tr("Settings"); active: root.tab == 1 || root.tab == 2 || (root.tab >= 3 && root.engine-from == 1); clicked => { root.tab = 1; } }
             }
             Rectangle { y: parent.height - self.height; height: Theme.line-w; background: Theme.line; }
         }
@@ -366,27 +381,29 @@ export component MainWindow inherits Window {
                     }
                 }
 
-                // meters: label 72 | meter | value 60
-                GridLayout {
+                // meters: label 132 | meter, then the "listen" toggle
+                HorizontalLayout {
                     padding-left: Theme.sp-24;
                     padding-right: Theme.sp-24;
                     padding-top: 18px;
+                    spacing: Theme.sp-12;
+                GridLayout {
                     spacing-vertical: Theme.sp-8;
                     Row {
-                        Small { text: @tr("Raw"); width: 72px; height: Theme.meter-h; }
+                        Small { text: @tr("Your mic"); width: 132px; height: Theme.meter-h; overflow: elide; }
                         Meter { level: root.raw-level; off: root.raw-off; }
-                        Mono { text: root.raw-db; width: 60px; horizontal-alignment: right; height: Theme.meter-h; }
                     }
                     Row {
-                        Small { text: @tr("Clean"); width: 72px; height: Theme.meter-h; }
+                        Small { text: @tr("What others hear"); color: Theme.text; width: 132px; height: Theme.meter-h; overflow: elide; }
                         Meter { level: root.clean-level; clean: true; off: root.clean-off; }
-                        Mono {
-                            text: root.clean-muted ? @tr("muted") : root.clean-db;
-                            width: 60px;
-                            horizontal-alignment: right;
-                            height: Theme.meter-h;
-                        }
                     }
+                }
+                ListenButton {
+                    y: (parent.height - self.height) / 2;
+                    on: root.listening;
+                    enabled: root.mic-state != 2;
+                    clicked => { root.toggle-listen(); }
+                }
                 }
 
                 // ---------------- noise reduction slot (6 module states)
@@ -474,20 +491,35 @@ export component MainWindow inherits Window {
                             }
                             Ticks { labels: root.ticks; }
                             Rectangle { height: 14px; }
+                            // status card: one line, engine link on the right
+                            Rectangle {
+                            height: Theme.row-h;
+                            border-radius: Theme.r-3;
+                            background: Theme.surface;
+                            border-width: Theme.line-w;
+                            border-color: root.tech-kind == 4 ? Theme.warn : Theme.line;
                             HorizontalLayout {
+                                padding-left: Theme.sp-12;
+                                padding-right: Theme.sp-12;
                                 spacing: Theme.sp-8;
-                                TechLine {
-                                    text: root.tech-text;
-                                    active: root.tech-kind == 2 || root.tech-kind == 3;
-                                    horizontal-stretch: 1;
+                                if root.tech-kind == 4: WarnGlyph { size: Theme.icon-small; ink: Theme.warn; y: (parent.height - self.height) / 2; }
+                                if root.tech-kind != 4: Rectangle {
+                                    width: Theme.tab-mark;
+                                    height: Theme.tab-mark;
+                                    y: (parent.height - self.height) / 2;
+                                    border-radius: self.width / 2;
+                                    background: root.tech-kind == 2 || root.tech-kind == 3 ? Theme.seg-clean : transparent;
+                                    border-width: root.tech-kind == 2 || root.tech-kind == 3 ? 0 : Theme.line-w;
+                                    border-color: Theme.text-3;
                                 }
+                                Body { text: root.tech-text; font-weight: Theme.w-bold; horizontal-stretch: 1; overflow: elide; vertical-alignment: center; }
                                 // entry to the engine sub-view
                                 Rectangle {
                                     horizontal-stretch: 0;
                                     width: engine-row.preferred-width;
                                     engine-row := HorizontalLayout {
                                         spacing: Theme.sp-4;
-                                        Small { text: root.engine == 1 ? "NVIDIA RTX" : "DeepFilterNet"; color: engine-link.has-hover ? Theme.text : Theme.text-2; }
+                                        Small { text: root.engine-name; color: engine-link.has-hover ? Theme.text : Theme.text-2; }
                                         Chevron { dir: 3; size: Theme.icon-small; color: engine-link.has-hover ? Theme.text : Theme.text-2; y: (parent.height - self.height) / 2; }
                                     }
                                     engine-link := TouchArea {
@@ -498,6 +530,7 @@ export component MainWindow inherits Window {
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                         // E · on another mic, outdated module
@@ -619,6 +652,22 @@ export component MainWindow inherits Window {
                 if root.capturing != 0: Small { text: @tr("Esc: cancel · Backspace: disable"); color: Theme.text-3; height: Theme.lh-18; }
 
                 Rectangle { height: Theme.sp-12; }
+                SectionTitle { text: @tr("Noise reduction"); }
+                Rectangle { height: Theme.sp-6; }
+                NavRow {
+                    text: @tr("Engine");
+                    value: root.engine-name;
+                    clicked => {
+                        root.engine-from = 1;
+                        root.tab = 3;
+                    }
+                }
+                if root.module-state >= 2: SettingRow {
+                    text: @tr("Audio module");
+                    Button { text: @tr("Remove"); kind: 2; shield: true; horizontal-stretch: 0; y: (parent.height - self.height) / 2; clicked => { root.uninstall-module(); } }
+                }
+
+                Rectangle { height: Theme.sp-12; }
                 SectionTitle { text: @tr("Appearance"); }
                 Rectangle { height: Theme.sp-6; }
                 SettingRow {
@@ -640,28 +689,23 @@ export component MainWindow inherits Window {
                         select(i) => { root.set-language(i); }
                     }
                 }
+                NavRow { text: @tr("On-screen badge"); value: root.badge-summary; clicked => { root.tab = 2; } }
 
                 Rectangle { height: Theme.sp-12; }
                 SectionTitle { text: @tr("Behaviour"); }
                 Rectangle { height: Theme.sp-6; }
-                SwitchRow { text: @tr("Beep on every change"); on: root.beeps; toggled(v) => { root.set-beeps(v); } }
-                SwitchRow { text: @tr("Start muted"); on: root.start-muted; toggled(v) => { root.set-start-muted(v); } }
                 SwitchRow { text: @tr("Launch with Windows"); on: root.autostart; toggled(v) => { root.set-autostart(v); } }
-                SwitchRow {
-                    text: @tr("Install updates automatically");
-                    help: @tr("Never during a full-screen game. Windows asks for confirmation.");
-                    on: root.auto-update;
-                    toggled(v) => { root.set-auto-update(v); }
-                }
-                NavRow { text: @tr("On-screen badge"); value: root.badge-summary; clicked => { root.tab = 2; } }
-                NavRow {
-                    text: @tr("Noise reduction engine");
-                    value: root.engine == 1 ? "NVIDIA RTX" : "DeepFilterNet";
-                    clicked => {
-                        root.engine-from = 1;
-                        root.tab = 3;
+                SettingRow {
+                    text: @tr("Updates");
+                    Segmented {
+                        y: (parent.height - self.height) / 2;
+                        items: [@tr("Ask me"), @tr("Automatic")];
+                        selected: root.auto-update ? 1 : 0;
+                        select(i) => { root.set-auto-update(i == 1); }
                     }
                 }
+                SwitchRow { text: @tr("Beep on every change"); on: root.beeps; toggled(v) => { root.set-beeps(v); } }
+                SwitchRow { text: @tr("Start muted"); on: root.start-muted; toggled(v) => { root.set-start-muted(v); } }
             }
             }
             // scroll indicator, only when the content overflows
@@ -774,63 +818,117 @@ export component MainWindow inherits Window {
             Rectangle { vertical-stretch: 1; }
         }
 
-        // ---------------- Noise reduction engine, opened from the Mic tab (same style as the badge sub-view)
+        // ---------------- Engines (opened from the Mic tab or Settings): built-in ones are locked,
+        // added models can be removed; "+ Add" opens the catalog.
         if root.tab == 3: VerticalLayout {
             vertical-stretch: 1;
             padding-left: Theme.sp-24;
             padding-right: Theme.sp-24;
             padding-top: Theme.sp-12;
-            BackRow { text: @tr("Noise reduction engine"); back => { root.tab = root.engine-from; } }
-            Rectangle { height: Theme.sp-12; }
-            SectionTitle { text: @tr("Engine"); }
-            Rectangle { height: Theme.sp-4; }
-            RadioRow {
-                text: "DeepFilterNet";
-                help: @tr("On the CPU · works on every PC");
-                on: root.engine == 0;
-                clicked => { root.set-engine(0); }
-            }
-            RadioRow {
-                text: "NVIDIA RTX";
-                help: root.nvidia-state == 0 ? @tr("NVIDIA Broadcast quality · on the RTX graphics card")
-                    : root.nvidia-state == 1 ? @tr("Requires an NVIDIA RTX card")
-                    : @tr("NVIDIA engine to install (free)");
-                on: root.engine == 1;
-                enabled: root.nvidia-state == 0;
-                last: true;
-                clicked => { root.set-engine(1); }
-            }
-            Rectangle { height: Theme.sp-12; }
-            TechLine {
-                text: root.engine-status-text;
-                active: root.engine-status-kind == 0 || root.engine-status-kind == 4;
-            }
-            if root.nvidia-state == 2: VerticalLayout {
-                vertical-stretch: 0;
-                Rectangle { height: Theme.sp-20; }
-                SectionTitle { text: @tr("Install the NVIDIA engine"); }
-                Rectangle { height: Theme.sp-8; }
-                Body {
-                    text: @tr("Download “Audio Effects” for your RTX series (20, 30, 40 or 50) from the NVIDIA page, install it, then restart MicGarde.");
-                    color: Theme.text-2;
-                    wrap: word-wrap;
+            HorizontalLayout {
+                height: 40px;
+                BackRow { text: @tr("Engines"); horizontal-stretch: 1; back => { root.tab = root.engine-from; } }
+                Button {
+                    text: @tr("+ Add");
+                    kind: 0;
+                    horizontal-stretch: 0;
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.tab = 4; }
                 }
-                Rectangle { height: Theme.sp-12; }
+            }
+            Rectangle { height: Theme.sp-12; }
+            engines-view := Flickable {
+                vertical-stretch: 1;
+                content-height: engines-list.preferred-height;
+                engines-list := VerticalLayout {
+                    width: engines-view.width;
+                    for e[i] in root.engines: RadioRow {
+                        text: e.name;
+                        help: e.help;
+                        on: i == root.engine-index;
+                        enabled: e.enabled && !root.model-busy;
+                        last: i == root.engines.length - 1;
+                        clicked => { root.select-engine(i); }
+                        if e.locked: LockGlyph { y: (parent.height - self.height) / 2; }
+                        if !e.locked: TrashButton {
+                            label: @tr("Remove {}", e.name);
+                            enabled: !root.model-busy;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.remove-engine(i); }
+                        }
+                    }
+                    Rectangle { height: Theme.sp-12; }
+                    TechLine {
+                        text: root.model-failed ? @tr("Model could not be loaded, RNNoise used") : root.engine-status-text;
+                        active: !root.model-failed && (root.engine-status-kind == 0 || root.engine-status-kind == 4);
+                    }
+                    if root.model-error != "": VerticalLayout {
+                        padding-top: Theme.sp-12;
+                        Notice { kind: 1; text: root.model-error; }
+                    }
+                    if root.nvidia-state == 2: VerticalLayout {
+                        Rectangle { height: Theme.sp-20; }
+                        SectionTitle { text: @tr("Install the NVIDIA engine"); }
+                        Rectangle { height: Theme.sp-8; }
+                        Body {
+                            text: @tr("Install NVIDIA “Audio Effects”, then restart MicGarde.");
+                            color: Theme.text-2;
+                            wrap: word-wrap;
+                        }
+                        Rectangle { height: Theme.sp-12; }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button { text: @tr("Open the NVIDIA page"); kind: 1; clicked => { root.download-nvidia(); } }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ---------------- Engines › Catalog: verified open-source models to download
+        if root.tab == 4: VerticalLayout {
+            vertical-stretch: 1;
+            padding-left: Theme.sp-24;
+            padding-right: Theme.sp-24;
+            padding-top: Theme.sp-12;
+            BackRow { text: @tr("Catalog"); back => { root.tab = 3; } }
+            Rectangle { height: Theme.sp-12; }
+            for c[i] in root.catalog: Rectangle {
+                min-height: Theme.radio-row-h;
                 HorizontalLayout {
-                    alignment: start;
-                    Button { text: @tr("Open the NVIDIA page"); kind: 1; clicked => { root.download-nvidia(); } }
+                    spacing: Theme.sp-12;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Body { text: c.name; overflow: elide; }
+                        Small { text: c.help; color: Theme.text-3; overflow: elide; }
+                    }
+                    if c.state == 0: Button {
+                        text: @tr("Download");
+                        kind: 1;
+                        shield: true;
+                        enabled: !root.model-busy;
+                        horizontal-stretch: 0;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.download-model(i); }
+                    }
+                    if c.state == 1: Small { text: @tr("Downloading…"); horizontal-stretch: 0; vertical-alignment: center; }
+                    if c.state == 2: Small { text: @tr("Installed"); color: Theme.live-ink; font-weight: Theme.w-bold; horizontal-stretch: 0; vertical-alignment: center; }
                 }
+                if i < root.catalog.length - 1: Rectangle { y: parent.height - self.height; height: Theme.line-w; background: Theme.line; }
             }
-            if root.module-state >= 2: VerticalLayout {
-                vertical-stretch: 0;
-                Rectangle { height: Theme.sp-20; }
-                SectionTitle { text: @tr("Audio module"); }
-                SettingRow {
-                    text: root.module-state == 4 ? @tr("Installed on another mic") : @tr("Installed on this PC");
-                    Button { text: @tr("Remove"); kind: 2; shield: true; y: (parent.height - self.height) / 2; clicked => { root.uninstall-module(); } }
-                }
+            if root.model-error != "": VerticalLayout {
+                padding-top: Theme.sp-12;
+                Notice { kind: 1; text: root.model-error; }
+            }
+            Rectangle { height: Theme.sp-16; }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: @tr("Add from a file…"); kind: 2; shield: true; enabled: !root.model-busy; clicked => { root.add-model-file(); } }
             }
             Rectangle { vertical-stretch: 1; }
+            Small { text: @tr("Open-source models checked by MicGarde"); color: Theme.text-3; }
+            Rectangle { height: Theme.sp-12; }
         }
     }
 }

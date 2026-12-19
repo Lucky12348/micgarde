@@ -9,8 +9,10 @@
 mod control;
 mod dsp;
 mod media_type;
+mod model;
 mod object;
 mod processor;
+mod resample;
 
 use std::ffi::c_void;
 

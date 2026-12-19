@@ -1,4 +1,5 @@
-//! DeepFilterNet3 noise reduction on a 48 kHz mono signal, in blocks of any size.
+//! Noise reduction on a 48 kHz mono signal, in blocks of any size: a local model
+//! (DeepFilterNet, RNNoise) or the app's external engine (NVIDIA).
 //!
 //! The model works on fixed frames (hop = 480 samples = 10 ms): preallocated ring
 //! buffers decouple the audio engine's block size from the model's. The output is
@@ -9,23 +10,23 @@ use std::time::Instant;
 
 use micgarde_shared::{Control, ENGINE_DEEPFILTER, ENGINE_EXTERNAL, EXTERNAL_LAG, FRAME, RING};
 
-use df::tract::{DfParams, DfTract, RuntimeParams};
 use ndarray::Array2;
 
 use crate::log;
+use crate::model::Model;
 
 pub const SAMPLE_RATE: u32 = 48_000;
 const FIFO_CAPACITY: usize = 8192;
 
 /// f32 ring buffer that never allocates after creation.
-struct Fifo {
+pub(crate) struct Fifo {
     buf: Vec<f32>,
     read: usize,
     len: usize,
 }
 
 impl Fifo {
-    fn new(capacity: usize) -> Self {
+    pub(crate) fn new(capacity: usize) -> Self {
         Fifo { buf: vec![0.0; capacity], read: 0, len: 0 }
     }
 
@@ -34,7 +35,7 @@ impl Fifo {
     }
 
     /// Appends what fits; the rest is dropped (does not happen in normal operation).
-    fn push(&mut self, data: &[f32]) {
+    pub(crate) fn push(&mut self, data: &[f32]) {
         let cap = self.buf.len();
         for &s in data.iter().take(cap - self.len) {
             let write = (self.read + self.len) % cap;
@@ -44,7 +45,7 @@ impl Fifo {
     }
 
     /// Fills `out`; pads with silence if samples are missing.
-    fn pop(&mut self, out: &mut [f32]) {
+    pub(crate) fn pop(&mut self, out: &mut [f32]) {
         let cap = self.buf.len();
         for slot in out.iter_mut() {
             if self.len == 0 {
@@ -59,13 +60,12 @@ impl Fifo {
 }
 
 pub struct Dsp {
-    model: DfTract,
+    model: Model,
     hop: usize,
     input: Fifo,
     output: Fifo,
     noisy: Array2<f32>,
     enhanced: Array2<f32>,
-    atten_db: f32,
     load: f32,
     failed: bool,
     /// Raw blocks already sent to the external engine (fallback if a block comes back late).
@@ -88,23 +88,17 @@ static NEXT_ID: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new
 const EXTERNAL_TIMEOUT_BLOCKS: u32 = 30;
 
 impl Dsp {
-    pub fn new(atten_db: f32) -> Result<Self, String> {
-        let params = RuntimeParams::default_with_ch(1).with_atten_lim(atten_db);
-        let model = DfTract::new(DfParams::default(), &params).map_err(|e| format!("DeepFilterNet model: {e}"))?;
-        if model.sr != SAMPLE_RATE as usize {
-            return Err(format!("unexpected model sample rate: {}", model.sr));
-        }
-        let hop = model.hop_size;
+    pub fn new(model: Model) -> Self {
+        let hop = FRAME;
         let mut output = Fifo::new(FIFO_CAPACITY);
         output.push(&vec![0.0; hop]); // one frame of headroom: fixed 10 ms latency
-        Ok(Dsp {
+        Dsp {
             model,
             hop,
             input: Fifo::new(FIFO_CAPACITY),
             output,
             noisy: Array2::zeros((1, hop)),
             enhanced: Array2::zeros((1, hop)),
-            atten_db,
             load: 0.0,
             failed: false,
             sent: vec![[0.0; FRAME]; RING],
@@ -115,7 +109,13 @@ impl Dsp {
             owner_beat: 0,
             owner_age: 0,
             was_external: false,
-        })
+        }
+    }
+
+    /// Switches the local model; returns the previous one.
+    pub fn set_model(&mut self, model: Model) -> Model {
+        self.failed = false;
+        std::mem::replace(&mut self.model, model)
     }
 
     /// Claims the external channel for this stream: free, already ours, or abandoned (its
@@ -180,7 +180,7 @@ impl Dsp {
         self.load
     }
 
-    /// Processes `io` (mono) in place, with DeepFilterNet or with the external engine (app) when it
+    /// Processes `io` (mono) in place, with the local model or with the external engine (app) when it
     /// is requested and alive.
     pub fn process(&mut self, io: &mut [f32], enabled: bool, atten_db: f32, control: Option<&Control>) {
         self.input.push(io);
@@ -196,29 +196,25 @@ impl Dsp {
                     c.active_engine.store(ENGINE_EXTERNAL, Relaxed);
                 } else {
                     // release the channel if we held it; only a stream with no external competitor
-                    // announces DeepFilterNet (otherwise it would overwrite the owner's info)
+                    // announces the local model (otherwise it would overwrite the owner's info)
                     let _ = c.owner.compare_exchange(self.id, 0, AcqRel, Relaxed);
                     if c.owner.load(Relaxed) == 0 {
                         c.active_engine.store(ENGINE_DEEPFILTER, Relaxed);
                     }
                 }
             }
-            // Back to DeepFilterNet after the external engine: the model's internal state dates from
+            // Back to the local model after the external engine: the model's internal state dates from
             // the last time it ran, reset it to avoid a degraded transition.
             if self.was_external && !external {
-                let _ = self.model.init();
+                self.model.reset();
             }
             self.was_external = external;
             if enabled && external {
                 self.process_external(control.expect("checked above"));
             } else if enabled && !self.failed {
-                if atten_db != self.atten_db {
-                    self.model.set_atten_lim(atten_db);
-                    self.atten_db = atten_db;
-                }
                 let started = Instant::now();
-                if let Err(e) = self.model.process(self.noisy.view(), self.enhanced.view_mut()) {
-                    log(&format!("DeepFilterNet error, reduction disabled: {e}"));
+                if !self.model.process(&self.noisy, &mut self.enhanced, atten_db) {
+                    log("Noise reduction model error, reduction disabled");
                     self.failed = true;
                     self.enhanced.assign(&self.noisy);
                 }

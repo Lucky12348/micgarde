@@ -1,7 +1,7 @@
 //! APO logic, independent of the COM plumbing.
 
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use micgarde_shared::{APO_COPYRIGHT, APO_NAME, DEFAULT_ATTEN_DB};
 use windows::Win32::Foundation::{E_INVALIDARG, S_FALSE, S_OK};
@@ -10,18 +10,60 @@ use windows::Win32::Media::Multimedia::KSDATAFORMAT_SUBTYPE_IEEE_FLOAT;
 use windows_core::{Interface, HRESULT};
 
 use crate::dsp::{Dsp, SAMPLE_RATE};
+use crate::model::{Handover, Model};
+use crate::resample::RateAdapter;
 use crate::{control, log, media_type::FloatFormat, CLSID};
 
 /// Latency reported to the audio engine (100 ns units): one 10 ms frame.
 pub const LATENCY_HNS: i64 = 100_000;
 
+/// Where the loader thread drops the model it built (with the `model_gen` it loaded).
+type LoadSlot = Arc<Mutex<Option<(u32, Result<Handover, String>)>>>;
+
 #[derive(Default)]
 struct State {
     channels: usize,
-    /// None: format other than 48 kHz, or model unavailable → the sound passes through untouched.
+    /// None: unsupported sample rate, or model unavailable → the sound passes through untouched.
     dsp: Option<Dsp>,
+    /// Mic rate ≠ 48 kHz: conversion around the model.
+    adapter: Option<RateAdapter>,
     /// Preallocated mono buffer (max block size), so nothing is allocated in real time.
     mono: Vec<f32>,
+    /// `model_gen` last acted upon, and the model being loaded off the audio thread.
+    model_gen: u32,
+    loading: Option<LoadSlot>,
+}
+
+/// Loads the model chosen by the app (the caller falls back to RNNoise and reports a failure).
+fn load_chosen(control: Option<&micgarde_shared::Control>, atten: f32) -> (u32, Result<Model, String>) {
+    let gen = control.map_or(0, |c| c.model_gen.load(std::sync::atomic::Ordering::Acquire));
+    let name = control.and_then(|c| c.model()).unwrap_or_default();
+    let started = std::time::Instant::now();
+    let result = Model::load(&name, atten).map_err(|e| format!("model “{name}”: {e}"));
+    if result.is_ok() {
+        let shown = if name.is_empty() { "RNNoise" } else { name.as_str() };
+        log(&format!("Model {shown} loaded in {} ms", started.elapsed().as_millis()));
+    }
+    (gen, result)
+}
+
+/// Reports a load result to the app; on failure, falls back to the built-in RNNoise.
+fn settle(control: Option<&micgarde_shared::Control>, gen: u32, result: Result<Model, String>, atten: f32) -> Result<Model, String> {
+    match result {
+        Ok(m) => {
+            if let Some(c) = control {
+                c.model_loaded.store(gen, Relaxed);
+            }
+            Ok(m)
+        }
+        Err(e) => {
+            log(&format!("{e} → RNNoise"));
+            if let Some(c) = control {
+                c.model_failed.store(gen, Relaxed);
+            }
+            Model::load(micgarde_shared::MODEL_DEFAULT, atten)
+        }
+    }
 }
 
 #[derive(Default)]
@@ -141,11 +183,16 @@ impl Processor {
 
         let control = control::get();
         let atten = control.map_or(DEFAULT_ATTEN_DB, |c| c.atten_db());
-        let dsp = if f.fFramesPerSecond as u32 == SAMPLE_RATE {
-            let started = std::time::Instant::now();
-            match Dsp::new(atten) {
+        let mut model_gen = 0;
+        // Any common rate is converted to 48 kHz around the model.
+        let rate = f.fFramesPerSecond as u32;
+        let dsp = if (8_000..=384_000).contains(&rate) {
+            let (gen, result) = load_chosen(control, atten);
+            model_gen = gen;
+            match settle(control, gen, result, atten).map(Dsp::new) {
                 Ok(d) => {
-                    log(&format!("Stream locked [{}]: DeepFilterNet3 loaded in {} ms", describe(&f), started.elapsed().as_millis()));
+                    let conversion = if rate == SAMPLE_RATE { String::new() } else { format!(", converted {rate} Hz ↔ 48 kHz") };
+                    log(&format!("Stream locked [{}]{conversion}", describe(&f)));
                     Some(d)
                 }
                 Err(e) => {
@@ -154,9 +201,10 @@ impl Processor {
                 }
             }
         } else {
-            log(&format!("Stream locked [{}]: sample rate ≠ 48 kHz → sound left unprocessed", describe(&f)));
+            log(&format!("Stream locked [{}]: unsupported sample rate → sound left unprocessed", describe(&f)));
             None
         };
+        let adapter = (dsp.is_some() && rate != SAMPLE_RATE).then(|| RateAdapter::new(rate, input.u32MaxFrameCount as usize));
         if let Some(c) = control {
             c.sample_rate.store(f.fFramesPerSecond as u32, std::sync::atomic::Ordering::Relaxed);
         }
@@ -165,12 +213,16 @@ impl Processor {
         state.channels = f.dwSamplesPerFrame as usize;
         state.mono = vec![0.0; input.u32MaxFrameCount as usize];
         state.dsp = dsp;
+        state.adapter = adapter;
+        state.model_gen = model_gen;
+        state.loading = None;
         S_OK
     }
 
     pub fn unlock_for_process(&self) -> HRESULT {
         let mut state = self.state.lock().unwrap_or_else(|e| e.into_inner());
         state.dsp = None;
+        state.adapter = None;
         S_OK
     }
 
@@ -209,6 +261,40 @@ impl Processor {
         let control = control::get();
         let enabled = control.map_or(true, |c| c.is_enabled());
         let atten = control.map_or(DEFAULT_ATTEN_DB, |c| c.atten_db());
+
+        // Model chosen in the app: loaded on a separate thread, swapped in once ready.
+        if let Some(c) = control {
+            let gen = c.model_gen.load(Relaxed);
+            if gen != state.model_gen && state.loading.is_none() {
+                state.model_gen = gen;
+                let slot = Arc::new(Mutex::new(None));
+                let target = slot.clone();
+                let spawned = std::thread::Builder::new().name("micgarde-model".into()).spawn(move || {
+                    let (gen, result) = load_chosen(control::get(), atten);
+                    if let Ok(mut s) = target.lock() {
+                        *s = Some((gen, result.map(Handover)));
+                    }
+                });
+                if spawned.is_ok() {
+                    state.loading = Some(slot);
+                }
+            }
+            let ready = state.loading.as_ref().and_then(|slot| slot.try_lock().ok().and_then(|mut s| s.take()));
+            if let Some((gen, result)) = ready {
+                state.loading = None;
+                // A model that failed leaves the current one in place (nothing heavy on this thread).
+                match result {
+                    Ok(model) => {
+                        dsp.set_model(model.0);
+                        c.model_loaded.store(gen, Relaxed);
+                    }
+                    Err(e) => {
+                        log(&format!("{e} → current model kept"));
+                        c.model_failed.store(gen, Relaxed);
+                    }
+                }
+            }
+        }
         let silent = input.u32BufferFlags == BUFFER_SILENT;
 
         // Mono downmix (the model processes one channel), processing, then copy to every channel.
@@ -220,7 +306,10 @@ impl Processor {
         }
         {
             let _ftz = DenormalGuard::new();
-            dsp.process(mono, enabled, atten, control);
+            match state.adapter.as_mut() {
+                Some(adapter) => adapter.run(mono, |wide| dsp.process(wide, enabled, atten, control)),
+                None => dsp.process(mono, enabled, atten, control),
+            }
         }
         let mut out_peak = 0f32;
         for (frame, &m) in dst.chunks_exact_mut(channels).zip(mono.iter()) {

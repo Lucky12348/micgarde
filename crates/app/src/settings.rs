@@ -27,7 +27,7 @@ impl Position {
 /// Noise reduction engine (order = list in the Settings › Engine sub-view).
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Debug, Default)]
 pub enum Engine {
-    /// DeepFilterNet3 on the CPU, inside the audio module: works on every PC.
+    /// Local model on the CPU, inside the audio module (`model`, RNNoise by default): every PC.
     #[default]
     DeepFilter,
     /// NVIDIA Audio Effects on an RTX card (NVIDIA Broadcast quality).
@@ -123,6 +123,9 @@ pub struct Settings {
     /// "Later" on the invitation to install noise reduction.
     pub onboarding_dismissed: bool,
     pub engine: Engine,
+    /// Local model used when the engine is not NVIDIA (and as its fallback): "" the built-in
+    /// RNNoise, or a model file added by the user.
+    pub model: String,
     pub theme: ThemeChoice,
     /// Defaults to Windows' language on first run, then saved.
     pub language: Language,
@@ -150,6 +153,7 @@ impl Default for Settings {
             nvidia_intensity: 1.0,
             onboarding_dismissed: false,
             engine: Engine::DeepFilter,
+            model: String::new(),
             theme: ThemeChoice::Dark,
             language: Language::default(),
             check_updates: true,

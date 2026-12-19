@@ -26,7 +26,7 @@ cleaned-up voice, with nothing to set up on their side.
 
 <table>
   <tr>
-    <td align="center"><sub>Live, noise reduction on: raw vs. clean meters</sub></td>
+    <td align="center"><sub>Live: what your mic picks up vs. what others hear</sub></td>
     <td align="center"><sub>Muted: one glance is enough</sub></td>
   </tr>
   <tr>
@@ -49,13 +49,22 @@ cleaned-up voice, with nothing to set up on their side.
   on the state lamp. Shortcuts don't steal the key: F2 still renames files in Explorer, and
   they keep working in full-screen games, even with Shift, Ctrl or Alt held down.
 - **Push-to-talk** (F3 by default): the mic is open only while the key is held.
-- **AI noise reduction inside the mic**, with two engines:
-  - **DeepFilterNet3** runs on the CPU and works on every PC. It is the default.
+- **AI noise reduction inside the mic**, with two built-in engines:
+  - **RNNoise** runs on the CPU and works on every PC. It is the default.
   - **NVIDIA RTX** is the technology behind NVIDIA Broadcast and needs an RTX 20 to 50 card.
     You install NVIDIA's free "Audio Effects" package yourself
     ([download page](https://www.nvidia.com/en-us/geforce/broadcasting/broadcast-sdk/resources/));
     its license does not allow bundling it. If MicGarde is closed or the card is unavailable,
-    the module falls back to DeepFilterNet automatically.
+    the module falls back to RNNoise automatically.
+  - **More models** from the Engines page (**+ Add**): a catalog of verified open-source models
+    (DeepFilterNet 3 and its low-latency version, RNNoise voice and speech models), or your own DeepFilterNet
+    (`.tar.gz`) or RNNoise (`.rnnn`) model file. Added models can be removed with the bin icon;
+    the built-in ones cannot. Windows asks for administrator permission, since the audio
+    service loads these files.
+- **Any mic**: 44.1 kHz USB mics, 16 kHz headsets and 96 kHz interfaces work too, the module
+  converts the sound to 48 kHz and back.
+- **Check your mic**: the "Your mic" meter moves as soon as the window is open, and the
+  headphones button lets you hear your mic as others hear it.
 - **On-screen badge**: label, icon only, bar or frame, in 6 positions, with an optional green
   "LIVE" badge. You can also turn it off.
 - **Updates**: MicGarde checks GitHub once a day for a newer release and offers to install it
@@ -78,7 +87,7 @@ cleaned-up voice, with nothing to set up on their side.
 </p>
 The noise reduction is an **APO** (Audio Processing Object), the official Windows mechanism
 for driver audio effects. `audiodg.exe` loads it on the chosen mic, where it processes 10 ms
-blocks at 48 kHz and adds about 10 ms of latency.
+blocks at 48 kHz (converted from the mic's rate if needed) and adds about 10 ms of latency.
 
 It needs no kernel driver and no signature. Installing it, once and with administrator
 rights, registers it in the registry and restarts the audio service.
@@ -117,7 +126,7 @@ Detailed measurements, comparison and security review:
 <details>
 <summary><b>Uninstall</b></summary>
 
-1. Click **Remove** in the engine view (*Settings › Noise reduction engine*).
+1. Click **Remove** next to *Audio module* (*Settings › Noise reduction*).
 2. Turn off **Launch with Windows**.
 3. Uninstall MicGarde from *Settings › Apps*. This also removes the audio module.
 
@@ -126,7 +135,6 @@ Detailed measurements, comparison and security review:
 <details>
 <summary><b>Known limitations</b></summary>
 
-- If the mic is set to a sample rate other than 48 kHz, the sound passes through unprocessed.
 - If "audio enhancements" are disabled for the mic in Windows, the module is not loaded.
 - An app that opens the mic in exclusive or "raw" mode bypasses Windows effects.
 
@@ -151,7 +159,7 @@ Requirements: [Rust](https://rustup.rs) (`x86_64-pc-windows-gnu` toolchain) and 
 
 1. Set the version number in `Cargo.toml` (`[workspace.package] version`) and the default in
    `installer/MicGarde.iss`, and add the version's entry to `CHANGELOG.md`.
-2. Push the matching tag: `git tag v0.3.1`, then `git push origin v0.3.1`.
+2. Push the matching tag: `git tag v0.3.2`, then `git push origin v0.3.2`.
 3. The GitHub Actions build (`.github/workflows/release.yml`) creates a draft release with the
    installer, the exe and the checksums. Review it, then publish it.
 
@@ -177,8 +185,8 @@ UI texts are in English in `crates/app/ui/*.slint`. The French catalog is
 
 | Folder | Contents |
 |---|---|
-| `crates/apo` | Audio module (COM DLL loaded by audiodg): hand-written aggregatable COM object, format negotiation, DeepFilterNet3 |
-| `crates/app` | Application: Slint UI, icons, shortcuts, mic mute, APO installation |
+| `crates/apo` | Audio module (COM DLL loaded by audiodg): hand-written aggregatable COM object, format negotiation, sample-rate conversion, DeepFilterNet / RNNoise models |
+| `crates/app` | Application: Slint UI, icons, shortcuts, mic mute, APO installation, model catalog |
 | `crates/shared` | Identifiers and control block shared by both |
 
 </details>

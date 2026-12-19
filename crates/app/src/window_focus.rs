@@ -46,7 +46,7 @@ pub fn place_bottom_right(window: &slint::Window, logical_width: f32, logical_he
     window.set_position(slint::PhysicalPosition::new(area.right - width, (area.bottom - height).max(area.top)));
 }
 
-fn hwnd_of(window: &slint::Window) -> Option<HWND> {
+pub fn hwnd_of(window: &slint::Window) -> Option<HWND> {
     let handle = window.window_handle();
     let raw = handle.window_handle().ok()?.as_raw();
     match raw {

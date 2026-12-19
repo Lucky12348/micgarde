@@ -1,10 +1,10 @@
 ; MicGarde installer (Inno Setup 6 or 7), built by build.ps1:
-;   ISCC.exe /DAppVersion=0.3.1 installer\MicGarde.iss
+;   ISCC.exe /DAppVersion=0.3.2 installer\MicGarde.iss
 ; Produces dist\MicGarde-Setup-<version>.exe
 
 #define AppName "MicGarde"
 #ifndef AppVersion
-  #define AppVersion "0.3.1"
+  #define AppVersion "0.3.2"
 #endif
 #define AppExe "MicGarde.exe"
 #define AppUrl "https://github.com/Lucky12348/micgarde"
@@ -72,6 +72,10 @@ Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: WizardSilen
 [UninstallRun]
 ; Removes the audio module (if installed) and the start-with-Windows entry.
 Filename: "{app}\{#AppExe}"; Parameters: "uninstall-cleanup"; Flags: runhidden waituntilterminated; RunOnceId: "MicGardeCleanup"
+
+[UninstallDelete]
+; Noise reduction models added from the Engines page (written by the app, not the installer).
+Type: filesandordirs; Name: "{app}\models"
 
 [Code]
 { Stops every MicGarde instance, including a copy started from another folder:

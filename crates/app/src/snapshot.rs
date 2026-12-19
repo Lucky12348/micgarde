@@ -15,7 +15,7 @@ fn strings(items: &[&str]) -> ModelRc<SharedString> {
     ModelRc::new(VecModel::from(items.iter().map(|s| SharedString::from(*s)).collect::<Vec<_>>()))
 }
 
-/// Common baseline: live mic, module active, DeepFilterNet at 24 dB.
+/// Common baseline: live mic, module active, RNNoise at 24 dB.
 fn base(ui: &MainWindow) {
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_devices(strings(&["Microphone (3- USB MICROPHONE)", "Headset for communication (Arctis 7 Chat)", "Microphone array (Realtek(R) Audio)"]));
@@ -38,6 +38,21 @@ fn base(ui: &MainWindow) {
     ui.set_autostart(true);
     ui.set_badge_style(1);
     ui.set_badge_position(2);
+    ui.set_engine_name("RNNoise".into());
+    let row = |name: &str, help: &str, locked: bool| crate::EngineRow { name: name.into(), help: help.into(), locked, enabled: true };
+    ui.set_engines(slint::ModelRc::new(slint::VecModel::from(vec![
+        row("RNNoise", "Built-in · on the CPU", true),
+        row("NVIDIA RTX", "NVIDIA engine to install (free)", true),
+        row("RNNoise · voice", "Added · RNNoise", false),
+    ])));
+    let item = |name: &str, help: &str, state: i32| crate::CatalogRow { name: name.into(), help: help.into(), state };
+    ui.set_catalog(slint::ModelRc::new(slint::VecModel::from(vec![
+        item("DeepFilterNet 3", "Rikorose · MIT / Apache · 8 MB", 0),
+        item("DeepFilterNet 3 · low latency", "Rikorose · MIT / Apache · 35 MB", 0),
+        item("RNNoise · voice", "GregorR · public domain · 0.3 MB", 2),
+        item("RNNoise · speech", "GregorR · public domain · 0.3 MB", 1),
+        item("RNNoise · voice, any noise", "GregorR · public domain · 0.3 MB", 0),
+    ])));
 }
 
 const SCENES: &[(&str, Setup)] = &[
@@ -67,7 +82,7 @@ const SCENES: &[(&str, Setup)] = &[
     }),
     ("6b-installing", |ui| ui.set_module_state(1)),
     ("6g-other-account", |ui| ui.set_module_state(7)),
-    ("7-update", |ui| ui.set_update_version("0.3.2".into())),
+    ("7-update", |ui| ui.set_update_version("0.3.3".into())),
     ("7-small-screen", |ui| ui.set_available_height(582.0)),
     ("6c-ready", |ui| {
         ui.set_module_state(2);
@@ -94,6 +109,10 @@ const SCENES: &[(&str, Setup)] = &[
     ("5x-engine", |ui| {
         ui.set_tab(3);
         ui.set_nvidia_state(2);
+    }),
+    ("5y-catalog", |ui| {
+        ui.set_tab(4);
+        ui.set_model_busy(true);
     }),
 ];
 

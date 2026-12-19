@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.2
+
+The audio module changes in this version: MicGarde offers to update it (one Windows prompt).
+
+### Fixed
+- Mics that are not at 48 kHz (44.1 kHz USB mics, 16 kHz headsets, 96 kHz interfaces…) now get noise reduction: the audio module converts the sound to 48 kHz and back. Before, it was left unprocessed.
+- Switching noise reduction back on with the NVIDIA engine is instant: the engine stays loaded while reduction is off instead of reloading its model (which took seconds and sometimes left reduction missing after quick toggles).
+
+### Added
+- **Engines page** (Mic tab or Settings › Noise reduction › Engine), with **+ Add** for more models: a catalog of verified open-source models to download (DeepFilterNet 3 and its low-latency version, RNNoise voice / speech / any-noise models), or a DeepFilterNet `.tar.gz` / RNNoise `.rnnn` file from disk. Added models have a bin icon to remove them; built-in engines are locked. The module switches models without interrupting the sound, and refuses a file it cannot load (the current model keeps running).
+- The "Your mic" meter moves as soon as the window is open, even when no app uses the mic.
+- Headphones button next to the meters: listen to your mic as others hear it.
+- `MicGarde.exe record <seconds> <file.wav> [--raw]` diagnostic command.
+
+### Changed
+- **RNNoise is the new default engine**: it removes noise much better than DeepFilterNet 3 on a voice mic. DeepFilterNet 3 is no longer built in (the audio module is lighter); it can be added back from the catalog. NVIDIA RTX is unchanged.
+- Simpler Mic tab: "Your mic" / "What others hear" meters and a one-line status card.
+- Settings regrouped (Shortcuts, Noise reduction, Appearance, Behaviour); updates are now "Ask me" or "Automatic".
+- Shorter texts everywhere.
+
 ## 0.3.1
 
 ### Fixed
@@ -17,6 +37,7 @@
   shortcuts from MicGarde.
 
 ### Changed
+- **RNNoise is the new default engine**: it removes noise much better than DeepFilterNet 3 on a voice mic. DeepFilterNet 3 is no longer built in (the audio module is lighter); it can be added back from the catalog. NVIDIA RTX is unchanged.
 - The notification icon is only updated when something changes, instead of every second.
 - `build.ps1` also finds Inno Setup 7.
 

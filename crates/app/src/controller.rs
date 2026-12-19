@@ -25,6 +25,8 @@ use crate::control_client::ControlView;
 use crate::engine::{EngineStatus, ExternalEngine};
 use crate::hook::{self, HookEvent};
 use crate::icon::{self, MicState};
+use crate::models;
+use crate::monitor::{Mode, Monitor};
 use crate::overlay::{Badge, Overlay, SystemEvent};
 use crate::settings::{key_name, log, BadgeStyle, Engine, Language, Position, Settings, ThemeChoice};
 use crate::tray::{self, Tray};
@@ -55,6 +57,8 @@ pub enum Event {
     MeterTick,
     PttWatchdog,
     ModuleDone(Result<(), String>),
+    /// A model was downloaded, added (its file name, to select it) or removed.
+    ModelDone(Result<Option<String>, String>),
     /// Result of the background update check.
     UpdateChecked(Result<Option<crate::update::Release>, String>),
     /// The installer was started (it closes and restarts MicGarde), or failed.
@@ -65,6 +69,7 @@ pub enum Event {
 #[derive(Debug)]
 pub enum UiAction {
     ToggleMute,
+    ToggleListen,
     SelectDevice(usize),
     CaptureToggle,
     CapturePtt,
@@ -82,13 +87,23 @@ pub enum UiAction {
     BadgePosition(usize),
     BadgeLive(bool),
     OpenGithub,
-    SetEngine(usize),
+    SelectEngine(usize),
+    RemoveEngine(usize),
+    DownloadModel(usize),
+    AddModelFile,
     DownloadNvidia,
     SetTheme(usize),
     OpenLog,
     Minimize,
     InstallUpdate,
     SetLanguage(usize),
+}
+
+/// An engine the user can pick: a local model (MODEL_* or a file) or NVIDIA.
+#[derive(Clone, PartialEq)]
+enum EngineChoice {
+    Local(String),
+    Nvidia,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -210,6 +225,14 @@ pub struct Controller {
     placed: bool,
     /// Foreground app running as administrator, which Windows shields from MicGarde's shortcuts.
     blocked_by: Option<String>,
+    /// MicGarde's own capture while the window is open: meter (raw) or listening.
+    monitor: Option<Monitor>,
+    listening: bool,
+    /// Rows of the Engines page, in display order.
+    engine_rows: Vec<EngineChoice>,
+    /// Catalog file being downloaded, or "" while adding/removing a file.
+    model_busy: Option<String>,
+    model_error: Option<String>,
     tick: Timer,
     meter_timer: Timer,
     ptt_timer: Timer,
@@ -255,6 +278,11 @@ impl Controller {
             user_sid: apo_setup::current_user_sid(),
             placed: false,
             blocked_by: None,
+            monitor: None,
+            listening: false,
+            engine_rows: Vec::new(),
+            model_busy: None,
+            model_error: None,
             tick: Timer::default(),
             meter_timer: Timer::default(),
             ptt_timer: Timer::default(),
@@ -320,6 +348,8 @@ impl Controller {
             Event::ShowWindow => self.show_window(),
             Event::WindowHidden => {
                 self.meter_timer.stop();
+                self.listening = false;
+                self.monitor = None;
                 if self.capture != Capture::None {
                     hook::cancel_capture();
                     self.capture = Capture::None;
@@ -333,6 +363,25 @@ impl Controller {
                     hook::reset_ptt();
                     self.ptt_release();
                 }
+            }
+            Event::ModelDone(result) => {
+                self.model_busy = None;
+                match result {
+                    Ok(Some(added)) => {
+                        self.settings.engine = Engine::DeepFilter;
+                        self.settings.model = added;
+                        self.settings.save();
+                        self.external = None;
+                        self.reconcile_engine();
+                        self.push_control();
+                    }
+                    Ok(None) => {}
+                    Err(e) => {
+                        log(&format!("Model: {e}"));
+                        self.model_error = Some(i18n::module_error(self.settings.language, &e));
+                    }
+                }
+                self.refresh();
             }
             Event::ModuleDone(result) => {
                 self.module_busy = false;
@@ -366,6 +415,11 @@ impl Controller {
     fn ui_action(&mut self, action: UiAction) {
         match action {
             UiAction::ToggleMute => self.toggle(),
+            UiAction::ToggleListen => {
+                self.listening = !self.listening;
+                self.sync_monitor();
+                self.refresh();
+            }
             UiAction::SelectDevice(i) => {
                 if let Some(d) = self.devices.get(i).cloned() {
                     self.select_device(&d.id);
@@ -426,13 +480,89 @@ impl Controller {
                 }
             }
             UiAction::DownloadNvidia => open_url(NVIDIA_DOWNLOAD),
-            UiAction::SetEngine(i) => {
-                self.settings.engine = if i == 1 { Engine::Nvidia } else { Engine::DeepFilter };
+            UiAction::SelectEngine(i) => {
+                match self.engine_rows.get(i).cloned() {
+                    Some(EngineChoice::Nvidia) => self.settings.engine = Engine::Nvidia,
+                    Some(EngineChoice::Local(name)) => {
+                        self.settings.engine = Engine::DeepFilter;
+                        self.settings.model = name;
+                    }
+                    None => return,
+                }
                 self.settings.save();
+                self.model_error = None;
                 self.external = None; // a new choice restarts the engine (or retries after a failure)
                 self.reconcile_engine();
+                self.push_control();
                 self.refresh();
             }
+            UiAction::RemoveEngine(i) => {
+                let Some(EngineChoice::Local(name)) = self.engine_rows.get(i).cloned() else { return };
+                if self.model_busy.is_some() || !micgarde_shared::is_valid_model_file(&name) {
+                    return;
+                }
+                if self.settings.model == name {
+                    // back to the built-in model first: the module drops the file before it goes
+                    self.settings.model = String::new();
+                    self.settings.save();
+                    self.push_control();
+                }
+                self.start_model_job(String::new(), move || models::remove(&name).map(|()| None));
+            }
+            UiAction::DownloadModel(i) => {
+                let Some(entry) = models::CATALOG.get(i) else { return };
+                if self.model_busy.is_none() {
+                    self.start_model_job(entry.file.to_string(), move || models::download(entry).map(|()| Some(entry.file.to_string())));
+                }
+            }
+            UiAction::AddModelFile => {
+                if self.model_busy.is_some() {
+                    return;
+                }
+                let owner = self.ui.upgrade().and_then(|ui| crate::window_focus::hwnd_of(ui.window())).map_or(0, |h| h.0 as isize);
+                let lang = self.settings.language;
+                self.start_model_job(String::new(), move || match models::pick_file(owner, lang) {
+                    Some(path) => models::add_file(&path).map(Some),
+                    None => Ok(None), // cancelled
+                });
+            }
+        }
+    }
+
+    /// Runs a model download / add / removal off the UI thread (it shows a UAC prompt).
+    fn start_model_job(&mut self, busy: String, job: impl FnOnce() -> Result<Option<String>, String> + Send + 'static) {
+        self.model_busy = Some(busy);
+        self.model_error = None;
+        self.refresh();
+        std::thread::spawn(move || post(Event::ModelDone(job())));
+    }
+
+    /// Engines page rows: built-in models, NVIDIA, then the added model files.
+    fn engine_list(&self, installed: &[String]) -> Vec<(EngineChoice, crate::EngineRow)> {
+        let lang = self.settings.language;
+        let row = |name: String, help: String, locked: bool, enabled: bool| crate::EngineRow { name: name.into(), help: help.into(), locked, enabled };
+        let nvidia_help = match self.nvidia_state() {
+            0 => tr(lang, "NVIDIA Broadcast quality · on the RTX graphics card"),
+            1 => tr(lang, "Requires an NVIDIA RTX card"),
+            _ => tr(lang, "NVIDIA engine to install (free)"),
+        };
+        let mut rows = vec![
+            (EngineChoice::Local(String::new()), row("RNNoise".into(), tr(lang, "Built-in · on the CPU").into(), true, true)),
+            (EngineChoice::Nvidia, row("NVIDIA RTX".into(), nvidia_help.into(), true, self.nvidia_state() == 0)),
+        ];
+        for file in installed {
+            let kind = if models::is_rnnoise(file) { "RNNoise" } else { "DeepFilterNet" };
+            rows.push((EngineChoice::Local(file.clone()), row(models::display_name(file, lang), format!("{} · {kind}", tr(lang, "Added")), false, true)));
+        }
+        rows
+    }
+
+    /// Name of the engine in use, for the status card and Settings.
+    fn engine_name(&self) -> String {
+        match (self.settings.engine, self.settings.model.as_str()) {
+            (Engine::Nvidia, _) => "NVIDIA RTX".into(),
+            (_, micgarde_shared::MODEL_DEFAULT | micgarde_shared::MODEL_RNNOISE) => "RNNoise".into(),
+            (_, file) => models::display_name(file, self.settings.language),
         }
     }
 
@@ -440,8 +570,9 @@ impl Controller {
     fn reconcile_engine(&mut self) {
         let (module, _) = self.module_state();
         let in_use = self.apo_active || self.last_stream.is_some_and(|t| t.elapsed() < ENGINE_IDLE);
+        // Not tied to the on/off switch: reloading the model takes seconds, so switching
+        // reduction back on must find the engine ready (the module bypasses it while off).
         let wanted = self.settings.engine == Engine::Nvidia
-            && self.settings.noise_enabled
             && in_use
             && matches!(module, Module::Ready | Module::Active);
         if wanted && self.external.is_none() {
@@ -642,6 +773,9 @@ impl Controller {
             c.enabled.store(self.settings.noise_enabled as u32, Relaxed);
             c.atten_db.store(self.settings.noise_atten_db.to_bits(), Relaxed);
             c.intensity.store(self.settings.nvidia_intensity.to_bits(), Relaxed);
+            if c.model().as_deref() != Some(self.settings.model.as_str()) {
+                c.set_model(&self.settings.model);
+            }
         }
     }
 
@@ -752,7 +886,10 @@ impl Controller {
                 self.last_stream = Some(std::time::Instant::now());
             }
             // The module may have been recreated (audio service restart) with its defaults.
-            if c.is_enabled() != self.settings.noise_enabled || c.atten_db() != self.settings.noise_atten_db {
+            if c.is_enabled() != self.settings.noise_enabled
+                || c.atten_db() != self.settings.noise_atten_db
+                || c.model().as_deref() != Some(self.settings.model.as_str())
+            {
                 self.push_control();
             }
         } else {
@@ -762,15 +899,33 @@ impl Controller {
         self.sync_from_device();
     }
 
+    /// Window open: keeps MicGarde's own capture of the chosen mic running, so the "Your mic"
+    /// meter moves even when no app uses the mic (raw stream, the audio module stays idle), or
+    /// plays the mic back while the user listens. A stream that failed is not retried until
+    /// the mic or the mode changes.
+    fn sync_monitor(&mut self) {
+        let wanted = match (self.audio.is_attached(), self.audio.device_id.as_deref()) {
+            (true, Some(id)) => Some((id.to_string(), if self.listening { Mode::Listen } else { Mode::Meter })),
+            _ => None,
+        };
+        let current = self.monitor.as_ref().map(|m| (m.device_id.clone(), m.mode));
+        if wanted != current {
+            self.monitor = None; // stops the previous stream before opening the next one
+            self.monitor = wanted.map(|(id, mode)| Monitor::start(&id, mode));
+        }
+    }
+
     fn on_meter_tick(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
+        self.sync_monitor();
         let muted = self.audio.muted();
+        let own = self.monitor.as_ref().filter(|m| !m.is_finished()).map(Monitor::take_peak);
         let (raw, clean) = match (&self.control, self.apo_active) {
             (Some(view), true) => {
                 let (i, o) = view.get().take_peaks();
                 (i, Some(o))
             }
-            _ => (self.audio.peak(), None),
+            _ => (own.unwrap_or_else(|| self.audio.peak()), None),
         };
         ui.set_raw_level(meter_level(raw));
         ui.set_raw_db(if muted.is_none() { "—".into() } else { meter_db(raw).into() });
@@ -895,9 +1050,41 @@ impl Controller {
         };
         let engine = self.settings.engine;
         ui.set_noise_on(self.settings.noise_enabled);
+        ui.set_listening(self.listening);
         ui.set_step(step);
         ui.set_engine(if engine == Engine::Nvidia { 1 } else { 0 });
         ui.set_nvidia_state(self.nvidia_state());
+        // Engines page and catalog; a removed model file falls back to the built-in one.
+        let installed = models::installed();
+        // "rnnoise" (older name of the built-in model) or a removed file: built-in RNNoise
+        if !self.settings.model.is_empty() && (self.settings.model == micgarde_shared::MODEL_RNNOISE || !installed.contains(&self.settings.model)) && self.model_busy.is_none() {
+            self.settings.model = String::new();
+            self.settings.save();
+            self.push_control();
+        }
+        let list = self.engine_list(&installed);
+        let current = if engine == Engine::Nvidia { EngineChoice::Nvidia } else { EngineChoice::Local(self.settings.model.clone()) };
+        ui.set_engine_index(list.iter().position(|(c, _)| *c == current).map_or(0, |i| i as i32));
+        ui.set_engines(ModelRc::new(VecModel::from(list.iter().map(|(_, r)| r.clone()).collect::<Vec<_>>())));
+        self.engine_rows = list.into_iter().map(|(c, _)| c).collect();
+        ui.set_engine_name(self.engine_name().into());
+        let catalog: Vec<crate::CatalogRow> = models::CATALOG
+            .iter()
+            .map(|c| crate::CatalogRow {
+                name: tr(lang, c.name).into(),
+                help: tr(lang, c.about).into(),
+                state: if self.model_busy.as_deref() == Some(c.file) { 1 } else if installed.iter().any(|f| f == c.file) { 2 } else { 0 },
+            })
+            .collect();
+        ui.set_catalog(ModelRc::new(VecModel::from(catalog)));
+        ui.set_model_busy(self.model_busy.is_some());
+        ui.set_model_error(self.model_error.clone().unwrap_or_default().into());
+        let failed = self.control.as_ref().is_some_and(|v| {
+            let c = v.get();
+            let gen = c.model_gen.load(Relaxed);
+            gen != 0 && c.model_failed.load(Relaxed) == gen
+        });
+        ui.set_model_failed(failed && engine == Engine::DeepFilter);
         // 0 DeepFilterNet, 1 starting, 2 idle, 3 loading, 4 running, 5 waiting, 6 error, 7 not found
         let status = match (&self.external, engine) {
             (_, Engine::DeepFilter) => 0,
@@ -926,9 +1113,10 @@ impl Controller {
                 let c = view.get();
                 ui.set_tech_cpu((c.load() * 100.0).round().max(1.0) as i32);
                 ui.set_tech_rate((c.sample_rate.load(Relaxed) / 1000) as i32);
+                // the module converts any common rate to 48 kHz; only exotic rates stay unprocessed
                 match (c.sample_rate.load(Relaxed), c.active_engine.load(Relaxed)) {
-                    (48_000, micgarde_shared::ENGINE_EXTERNAL) => 3,
-                    (48_000, _) => 2,
+                    (8_000..=384_000, micgarde_shared::ENGINE_EXTERNAL) => 3,
+                    (8_000..=384_000, _) => 2,
                     _ => 4,
                 }
             }
